@@ -4,7 +4,19 @@ import type { BffErrorCode } from './http';
 export const UPSTREAM_AUTH_MESSAGE =
   'The configured API key was rejected by the provider. Please update your key.';
 
+export const UPSTREAM_BILLING_MESSAGE =
+  'Gemini API prepayment credits are depleted. Add credits in Google AI Studio, then try again.';
+
 export const UPSTREAM_GENERIC_MESSAGE = 'The AI provider could not complete this request.';
+
+function isBillingLike(status: number | undefined, text: string): boolean {
+  return (
+    status === 402 ||
+    /prepayment credits are depleted|credits are depleted|billing|ai\.studio\/projects|gemini-api\/docs\/billing/i.test(
+      text
+    )
+  );
+}
 
 export function classifyProviderError(err: unknown): {
   code: BffErrorCode;
@@ -32,6 +44,10 @@ export function classifyProviderError(err: unknown): {
     return { code: 'UPSTREAM_AUTH_FAILED', httpStatus: 401, message: UPSTREAM_AUTH_MESSAGE };
   }
 
+  if (isBillingLike(status, text)) {
+    return { code: 'UPSTREAM_ERROR', httpStatus: 402, message: UPSTREAM_BILLING_MESSAGE };
+  }
+
   return { code: 'UPSTREAM_ERROR', httpStatus: 502, message: UPSTREAM_GENERIC_MESSAGE };
 }
 
@@ -48,6 +64,9 @@ export function classifyHttpStatus(status: number, bodyText: string): {
     );
   if (authLike) {
     return { code: 'UPSTREAM_AUTH_FAILED', httpStatus: 401, message: UPSTREAM_AUTH_MESSAGE };
+  }
+  if (isBillingLike(status, bodyText)) {
+    return { code: 'UPSTREAM_ERROR', httpStatus: 402, message: UPSTREAM_BILLING_MESSAGE };
   }
   return { code: 'UPSTREAM_ERROR', httpStatus: 502, message: UPSTREAM_GENERIC_MESSAGE };
 }

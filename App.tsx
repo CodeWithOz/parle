@@ -1230,10 +1230,15 @@ const App: React.FC = () => {
         showErrorFlash(error.message);
         return;
       }
-      setChatProcessingErrorMessage(defaultMsg);
+      // Prefer the BFF/upstream message when present (e.g. billing 402) over a generic connection error.
+      const upstreamMsg =
+        error instanceof BffError && error.message && error.message !== error.code
+          ? error.message
+          : defaultMsg;
+      setChatProcessingErrorMessage(upstreamMsg);
       setCanRetryChatAudio(true);
       setAppState(AppState.ERROR);
-      showErrorFlash(defaultMsg);
+      showErrorFlash(upstreamMsg);
     } finally {
       if (deadlineTimeoutId !== undefined) {
         clearTimeout(deadlineTimeoutId);
