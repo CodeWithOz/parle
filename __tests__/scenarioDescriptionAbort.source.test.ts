@@ -34,7 +34,7 @@ describe('scenario planning (roadmap generation) abort + stale-request guards (A
 
   it('passes the new AbortController\'s signal into the OpenAI call', async () => {
     const src = await appSource();
-    expect(src).toMatch(/processScenarioDescriptionOpenAI\(description,\s*abortController\.signal\)/);
+    expect(src).toMatch(/processScenarioDescriptionOpenAI\(description,\s*abortController\.signal,\s*threadId\)/);
   });
 
   it('guards state updates on both the success and error paths behind the request token', async () => {
