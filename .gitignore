@@ -41,3 +41,6 @@ workflow-report.md
 
 # Local UI mockup reference extracts (not production code)
 .mockup-ref/
+
+# Fallow analysis cache
+.fallow/

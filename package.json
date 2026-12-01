@@ -13,7 +13,9 @@
     "types": "wrangler types --include-runtime false",
     "test": "vitest run",
     "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=./.playwright-browsers playwright test",
-    "test:e2e:install": "PLAYWRIGHT_BROWSERS_PATH=./.playwright-browsers playwright install"
+    "test:e2e:install": "PLAYWRIGHT_BROWSERS_PATH=./.playwright-browsers playwright install",
+    "fallow": "fallow",
+    "fallow:health": "fallow health --score"
   },
   "dependencies": {
     "@google/genai": "^2.24.0",
@@ -38,6 +40,7 @@
     "@types/react": "^19.3.0",
     "@vitejs/plugin-react": "^5.1.2",
     "fake-indexeddb": "^6.2.5",
+    "fallow": "3.51.0",
     "jsdom": "^28.1.0",
     "postcss": "^8.5.6",
     "typescript": "~5.8.2",
