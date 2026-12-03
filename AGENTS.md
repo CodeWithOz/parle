@@ -731,7 +731,7 @@ Do **not** "simplify" `advanceRoadmapStep` to just return `aiReportedIndex` dire
 
 ### Roadmap Steps Are AI-Generated, With a Heuristic as a Defensive Fallback Only
 
-The **primary** source of roadmap-editor steps is `processScenarioDescriptionOpenAI()` in `services/openaiService.ts`: the same LangChain structured-output call that already produces `summary`/`characters` for scenario planning also returns a `steps: string[]` field (`ScenarioSummarySchema` requires 2-8 entries) — no extra request, no added latency/cost over the pre-existing call.
+The **primary** source of roadmap-editor steps is `processScenarioDescriptionOpenAI()` in `services/openaiService.ts`: the same OpenAI structured-output call (`fetch` in `worker/openai.ts`) that already produces `summary`/`characters` for scenario planning also returns a `steps: string[]` field (`ScenarioSummarySchema` requires 2-8 entries) — no extra request, no added latency/cost over the pre-existing call.
 
 ```typescript
 const ScenarioSummarySchema = z.object({
