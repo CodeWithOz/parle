@@ -24,6 +24,7 @@ describe('sendVoiceMessage · audio-first history', () => {
         chatBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
         return jsonResponse({
           modelJson: { french: 'Bonjour!', english: 'Hello!', hint: 'Continue' },
+          interactionId: 'int_test_1',
         });
       }
       if (url.includes('/api/tts')) {
