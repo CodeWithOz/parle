@@ -353,11 +353,11 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4">
+    <div className="modal-overlay fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4">
       <div
         inert={detailsScenario !== null}
         aria-hidden={detailsScenario !== null ? true : undefined}
-        className="bg-white rounded-2xl border border-parle-navy-100 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+        className="modal-panel bg-white rounded-2xl border border-parle-navy-100 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
       >
         {/* Header */}
         <div className="flex justify-between items-center p-6 border-b border-parle-navy-100">

@@ -87,11 +87,11 @@ export const ApiKeySetup: React.FC<ApiKeySetupProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-parle-navy-900/40 backdrop-blur-sm"
+      className="modal-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-parle-navy-900/40 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="bg-white border border-parle-navy-100 rounded-2xl w-full max-w-md shadow-2xl p-6 max-h-[90vh] overflow-y-auto"
+        className="modal-panel bg-white border border-parle-navy-100 rounded-2xl w-full max-w-md shadow-2xl p-6 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-xl font-bold text-parle-navy-900 mb-6 flex items-center gap-2">

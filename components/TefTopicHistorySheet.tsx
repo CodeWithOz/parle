@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { TefExerciseType, TefSavedAd, TefTopicArchive } from '../types';
+import { useModalPresence } from '../hooks/useModalPresence';
 import { deleteTopicArchive, getSavedAd, listTopicArchives } from '../services/tefArchiveService';
 import { DURABLE_DATA_CHANGED_EVENT } from '../services/backupService';
 import { ImageLightbox } from './ImageLightbox';
+import { ModalPresence } from './ModalPresence';
 import { TefTopicSuggestionsList } from './TefTopicSuggestionsList';
 import {
   ARCHIVE_GROUP_ORDER,
@@ -36,6 +38,7 @@ export const TefTopicHistorySheet: React.FC<TefTopicHistorySheetProps> = ({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const archiveFetchTokenRef = useRef(0);
   const adFetchTokenRef = useRef(0);
+  const { mounted, overlayProps } = useModalPresence(open);
 
   const refresh = useCallback(async (preferredArchiveId?: string | null) => {
     const fetchToken = ++archiveFetchTokenRef.current;
@@ -76,7 +79,14 @@ export const TefTopicHistorySheet: React.FC<TefTopicHistorySheetProps> = ({
   }, [open, refresh, initialArchiveId]);
 
   useEffect(() => {
-    if (!open || archives.length === 0) {
+    // Clear only after the exit transition unmounts — clearing on `!open`
+    // blanks thumbnails / Restart / lightbox mid-fade.
+    if (!mounted) {
+      setAdCache({});
+      return;
+    }
+    if (!open) return;
+    if (archives.length === 0) {
       setAdCache({});
       return;
     }
@@ -97,9 +107,7 @@ export const TefTopicHistorySheet: React.FC<TefTopicHistorySheetProps> = ({
     return () => {
       adFetchTokenRef.current += 1;
     };
-  }, [open, archives]);
-
-  if (!open) return null;
+  }, [open, archives, mounted]);
 
   const selected = selectedId ? archives.find((a) => a.id === selectedId) ?? null : null;
   const selectedAd = selected ? adCache[selected.adId] : null;
@@ -132,10 +140,15 @@ export const TefTopicHistorySheet: React.FC<TefTopicHistorySheetProps> = ({
     }
   };
 
+  if (!mounted) return null;
+
   return (
-    <div className="fixed inset-0 bg-parle-navy-900/40 z-[60] flex items-center justify-center p-4 overscroll-none">
+    <div
+      {...overlayProps}
+      className="modal-overlay fixed inset-0 bg-parle-navy-900/40 z-[60] flex items-center justify-center p-4 overscroll-none"
+    >
       <div
-        className="bg-white border border-parle-navy-100 rounded-2xl max-w-3xl w-full max-h-[min(88dvh,100%)] flex flex-col min-h-0"
+        className="modal-panel bg-white border border-parle-navy-100 rounded-2xl max-w-3xl w-full max-h-[min(88dvh,100%)] flex flex-col min-h-0"
         role="dialog"
         aria-modal="true"
         aria-labelledby="tef-topic-history-title"
@@ -339,13 +352,6 @@ export const TefTopicHistorySheet: React.FC<TefTopicHistorySheetProps> = ({
           )}
         </div>
 
-        {lightboxOpen && selectedAd?.imageDataUrl && (
-          <ImageLightbox
-            imageDataUrl={selectedAd.imageDataUrl}
-            onClose={() => setLightboxOpen(false)}
-          />
-        )}
-
         {!selected && archives.length > 0 && (
           <div className="p-5 border-t border-parle-navy-100 flex-shrink-0">
             <button
@@ -358,6 +364,16 @@ export const TefTopicHistorySheet: React.FC<TefTopicHistorySheetProps> = ({
           </div>
         )}
       </div>
+
+      {/* Outside .modal-panel so fixed lightbox isn't trapped by translate */}
+      <ModalPresence open={lightboxOpen && !!selectedAd?.imageDataUrl}>
+        {selectedAd?.imageDataUrl ? (
+          <ImageLightbox
+            imageDataUrl={selectedAd.imageDataUrl}
+            onClose={() => setLightboxOpen(false)}
+          />
+        ) : null}
+      </ModalPresence>
     </div>
   );
 };

@@ -53,6 +53,7 @@ import { ScenarioReviewSummary } from './components/ScenarioReviewSummary';
 import { AdThumbnail } from './components/AdThumbnail';
 import { ImageLightbox } from './components/ImageLightbox';
 import { ApiKeySetup } from './components/ApiKeySetup';
+import { ModalPresence } from './components/ModalPresence';
 import { ConversationHint } from './components/ConversationHint';
 import {
   isConversationHintVisible,
@@ -2822,7 +2823,7 @@ const App: React.FC = () => {
       </div>
 
       {/* TEF Ad Setup Modal */}
-      {tefAdMode === 'setup' && (
+      <ModalPresence open={tefAdMode === 'setup'}>
         <AdPersuasionSetup
           onStartConversation={handleStartTefConversation}
           onStartFromSaved={handleStartTefConversationFromSaved}
@@ -2833,10 +2834,10 @@ const App: React.FC = () => {
           geminiKeyMissing={geminiKeyMissing}
           onOpenApiKeyModal={() => openApiKeyModal()}
         />
-      )}
+      </ModalPresence>
 
       {/* TEF Questioning Setup Modal */}
-      {tefQuestioningMode === 'setup' && (
+      <ModalPresence open={tefQuestioningMode === 'setup'}>
         <AdQuestioningSetup
           onStartConversation={handleStartTefQuestioningConversation}
           onStartFromSaved={handleStartTefQuestioningFromSaved}
@@ -2847,10 +2848,10 @@ const App: React.FC = () => {
           geminiKeyMissing={geminiKeyMissing}
           onOpenApiKeyModal={() => openApiKeyModal()}
         />
-      )}
+      </ModalPresence>
 
       {/* Role-play Scenario Summary Overlay */}
-      {showScenarioSummary && (
+      <ModalPresence open={showScenarioSummary}>
         <ScenarioReviewSummary
           scenarioName={activeScenario?.name}
           messages={scenarioMessagesSnapshotRef.current}
@@ -2864,10 +2865,10 @@ const App: React.FC = () => {
           onRestart={handleRestartScenarioFromSummary}
           onDismiss={handleDismissScenarioSummary}
         />
-      )}
+      </ModalPresence>
 
       {/* TEF Questioning Summary Overlay */}
-      {showTefQuestioningSummary && (
+      <ModalPresence open={showTefQuestioningSummary}>
         <TefQuestioningSummary
           messages={tefQuestioningMessagesSnapshotRef.current}
           questionCount={tefQuestioningQuestionCount}
@@ -2885,10 +2886,10 @@ const App: React.FC = () => {
           onRegenerateReview={() => regenerateTefQuestioningReview(tefQuestioningMessagesSnapshotRef.current)}
           topicArchiveSaved={tefQuestioningTopicArchiveSaved}
         />
-      )}
+      </ModalPresence>
 
       {/* TEF Ad Summary Overlay */}
-      {showTefAdSummary && (
+      <ModalPresence open={showTefAdSummary}>
         <TefAdSummary
           elapsedSeconds={tefElapsed}
           turnCount={tefAdTurnCount}
@@ -2904,7 +2905,7 @@ const App: React.FC = () => {
           onDismiss={handleDismissTefAdSummary}
           topicArchiveSaved={tefAdTopicArchiveSaved}
         />
-      )}
+      </ModalPresence>
 
       <TefTopicHistorySheet
         open={showTopicHistory}
@@ -2922,9 +2923,9 @@ const App: React.FC = () => {
       />
 
       {/* TEF Ad Time's Up Overlay */}
-      {tefTimedUp && tefAdMode === 'practice' && !showTefAdSummary && (
-        <div className="fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-parle-navy-100 max-w-sm w-full p-8 text-center">
+      <ModalPresence open={tefTimedUp && tefAdMode === 'practice' && !showTefAdSummary}>
+        <div className="modal-overlay fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white rounded-2xl border border-parle-navy-100 max-w-sm w-full p-8 text-center">
             <div className="w-16 h-16 bg-parle-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-parle-blue-300">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-parle-blue-600" viewBox="0 0 20 20" fill="currentColor">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
@@ -2950,18 +2951,20 @@ const App: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+      </ModalPresence>
 
       {/* Image Lightbox */}
-      {showLightbox && (tefAdImage || tefQuestioningImage) && (
-        <ImageLightbox
-          imageDataUrl={(tefAdImage || tefQuestioningImage)!}
-          onClose={() => setShowLightbox(false)}
-        />
-      )}
+      <ModalPresence open={showLightbox && !!(tefAdImage || tefQuestioningImage)}>
+        {(tefAdImage || tefQuestioningImage) ? (
+          <ImageLightbox
+            imageDataUrl={(tefAdImage || tefQuestioningImage)!}
+            onClose={() => setShowLightbox(false)}
+          />
+        ) : null}
+      </ModalPresence>
 
       {/* Scenario Setup Modal */}
-      {scenarioMode === 'setup' && (
+      <ModalPresence open={scenarioMode === 'setup'}>
         <ScenarioSetup
           onStartPractice={handleStartPractice}
           onOpenApiKeyModal={() => openApiKeyModal()}
@@ -2995,17 +2998,17 @@ const App: React.FC = () => {
           regeneratingScenario={regeneratingScenario}
           draftScenarioId={draftScenarioId}
         />
-      )}
+      </ModalPresence>
 
       {/* API Key Setup Modal */}
-      {showApiKeyModal && (
+      <ModalPresence open={showApiKeyModal}>
         <ApiKeySetup
           onClose={handleApiKeyModalClose}
           onSave={handleApiKeySave}
           onImported={() => setRecentAdsRefreshToken((token) => token + 1)}
           initialError={apiKeyModalError}
         />
-      )}
+      </ModalPresence>
 
       {/* Practice Mode Sheet */}
       <PracticeModeSheet

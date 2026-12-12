@@ -902,7 +902,7 @@ Close the session when done: `pw close` (optionally `pw delete-data`).
 - Bottom sheets: the top drag handle always moves the sheet. When the content is taller than the viewport, dragging the body scrolls it; when the content fits, dragging the body moves the sheet.
 - In LLM system prompts, prefer short behavioral rules over hardcoded lists of French verbs or phrases that may be appropriate in other conversational contexts.
 - When rebuilding conversation context for the LLM (including regenerating an AI reply and BFF `POST /api/chat`), send every user turn as the original audio recording, not transcript text—transcripts are often inaccurate. Existing text-history reconstruction may remain for text-only paths; do not add new transcript-only substitutes for audio-history flows (chat, reviews).
-- For live Gemini browser verification, open Settings so the user can enter keys in the app; do not ask them to paste keys in chat or inject keys from `.env.local`.
+- For live Gemini browser verification, open Settings so the user can enter keys in the app; do not ask them to paste keys in chat or inject keys from `.env.local`. For UI/motion changes (modals, transitions, layout), confirm the behavior in the browser before considering the work done—unit tests alone are not enough.
 - Do not paper over Gemini structured-output drift with TEF review field-alias maps; use a model that honors the schema (`gemini-3.1-flash-lite` for reviews) rather than expanding snake_case/wrapper aliases as they appear.
 
 ## Learned Workspace Facts
@@ -913,6 +913,8 @@ Close the session when done: `pw close` (optionally `pw delete-data`).
 - Stateless chat and related AI routes validate model JSON fail-closed on the Worker with the shared Zod schemas in `shared/chatSchemas.ts`, even if the client omits the schema.
 - Worker Gemini calls use `@google/genai` `interactions.create` (not `generateContent`). Chat is `store: true` plus `previous_interaction_id`; one-shot routes (transcribe, TTS, image, reviews) use `store: false`. Chat/TTS stay on `gemini-2.5-flash-lite`; TEF post-exercise reviews (`handleTefReview`) use `GEMINI_TEF_REVIEW_MODEL` (`gemini-3.1-flash-lite`) in `worker/constants.ts` because 2.5-flash-lite ignores Interactions structured outputs for the review schema (markdown fences, wrapped/snake_case JSON). Send JSON `response_format` as an array; keep `parseJsonFromModelText` in `worker/gemini.ts` as a fallback for 2.5-flash-lite chat. 3.1 Flash-Lite returns unfenced root-schema JSON (`cefrLevel`, `wentWell`, etc.).
 - `.wrangler/` is gitignored Miniflare local state; keep `wrangler.jsonc`, `worker/`, and `worker-configuration.d.ts` in git. Local full-stack is `npm run dev:full` (Vite :3000 + wrangler :8787).
+- Center-screen modals use `ModalPresence` / `useModalPresence` with `.modal-overlay` / `.modal-panel` CSS (`@starting-style` enter, `data-closing` exit). Leave Vaul/bottom-sheet drawers alone—they already animate.
+- `ImageLightbox` portals to `document.body`; do not nest it under `.modal-panel`, because `translate` on the panel creates a containing block that clips `position: fixed` to the panel instead of the viewport.
 
 ---
 

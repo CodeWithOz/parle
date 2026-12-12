@@ -239,3 +239,79 @@ body {
     transition: none;
   }
 }
+
+/* Center-screen modal enter/exit (slide in, clear fade out).
+   Pair with useModalPresence / ModalPresence so exit can finish before unmount. */
+.modal-overlay {
+  opacity: 1;
+  transition-property: opacity;
+  transition-duration: 0.28s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@starting-style {
+  .modal-overlay {
+    opacity: 0;
+  }
+}
+
+.modal-overlay[data-closing],
+[data-modal-presence][data-closing] .modal-overlay {
+  opacity: 0;
+  transition-timing-function: ease-out;
+}
+
+.modal-panel {
+  opacity: 1;
+  transition-property: opacity, translate;
+  transition-duration: 0.28s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@starting-style {
+  .modal-panel {
+    opacity: 0;
+  }
+}
+
+.modal-overlay[data-closing] .modal-panel,
+[data-modal-presence][data-closing] .modal-panel {
+  opacity: 0;
+  transition-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modal-panel {
+    translate: 0 0;
+  }
+
+  @starting-style {
+    .modal-panel {
+      translate: 0 1.25rem;
+    }
+  }
+
+  .modal-overlay[data-closing] .modal-panel,
+  [data-modal-presence][data-closing] .modal-panel {
+    translate: 0 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay,
+  .modal-panel {
+    transition-duration: 0.12s;
+    transition-property: opacity;
+  }
+
+  @starting-style {
+    .modal-panel {
+      translate: none;
+    }
+  }
+
+  .modal-overlay[data-closing] .modal-panel,
+  [data-modal-presence][data-closing] .modal-panel {
+    translate: none;
+  }
+}

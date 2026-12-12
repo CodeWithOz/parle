@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import type { Scenario } from '../types';
+import { useModalPresence } from '../hooks/useModalPresence';
 import { confirmDelete } from '../utils/confirmDelete';
 
 interface ScenarioDetailsSheetProps {
@@ -21,16 +22,22 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const visible = open && scenario !== null;
+  const { mounted, overlayProps } = useModalPresence(visible);
+  // Keep last scenario while exiting — parent clears it as soon as open becomes false.
+  const scenarioSnapshotRef = useRef(scenario);
+  if (scenario) scenarioSnapshotRef.current = scenario;
+  const displayScenario = scenario ?? (mounted ? scenarioSnapshotRef.current : null);
 
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // Initial focus: only when the sheet opens, not on parent rerenders.
+  // Initial focus once the presence layer has mounted the dialog (open can
+  // flip true a render before mounted becomes true).
   useEffect(() => {
-    if (visible) dialogRef.current?.focus();
-  }, [visible]);
+    if (mounted && visible) dialogRef.current?.focus();
+  }, [mounted, visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -61,20 +68,23 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [visible]);
 
-  if (!open || !scenario) return null;
+  if (!mounted || !displayScenario) return null;
 
-  const characters = scenario.characters ?? [];
-  const steps = scenario.steps ?? [];
+  const characters = displayScenario.characters ?? [];
+  const steps = displayScenario.steps ?? [];
 
   const handleDelete = () => {
-    if (!confirmDelete(`Delete "${scenario.name}"? This cannot be undone.`)) return;
-    onDelete(scenario);
+    if (!confirmDelete(`Delete "${displayScenario.name}"? This cannot be undone.`)) return;
+    onDelete(displayScenario);
   };
 
   return (
-    <div className="fixed inset-0 bg-parle-navy-900/40 z-[60] flex items-center justify-center p-4 overscroll-none">
+    <div
+      {...overlayProps}
+      className="modal-overlay fixed inset-0 bg-parle-navy-900/40 z-[60] flex items-center justify-center p-4 overscroll-none"
+    >
       <div
-        className="bg-white border border-parle-navy-100 rounded-2xl max-w-2xl w-full max-h-[min(88dvh,100%)] flex flex-col min-h-0 focus:outline-none"
+        className="modal-panel bg-white border border-parle-navy-100 rounded-2xl max-w-2xl w-full max-h-[min(88dvh,100%)] flex flex-col min-h-0 focus:outline-none"
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
@@ -84,17 +94,17 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
         <div className="flex justify-between items-start p-5 border-b border-parle-navy-100 flex-shrink-0">
           <div className="min-w-0">
             <h2 id="scenario-details-title" className="text-lg font-semibold text-parle-navy-900">
-              {scenario.name}
+              {displayScenario.name}
             </h2>
             <div className="flex items-center gap-2 mt-1">
               <span className="text-xs text-parle-navy-500">
-                {new Date(scenario.createdAt).toLocaleDateString(undefined, {
+                {new Date(displayScenario.createdAt).toLocaleDateString(undefined, {
                   year: 'numeric',
                   month: 'short',
                   day: 'numeric',
                 })}
               </span>
-              {scenario.isTefQuestioning && (
+              {displayScenario.isTefQuestioning && (
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-parle-red-100 text-parle-red-700">
                   TEF Questioning
                 </span>
@@ -114,12 +124,12 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
         </div>
 
         <div className="overflow-y-auto overscroll-y-contain flex-1 min-h-0 p-5 space-y-5">
-          <p className="text-sm text-parle-navy-700 whitespace-pre-wrap">{scenario.description}</p>
+          <p className="text-sm text-parle-navy-700 whitespace-pre-wrap">{displayScenario.description}</p>
 
-          {scenario.aiSummary && (
+          {displayScenario.aiSummary && (
             <section>
               <h3 className="text-sm font-semibold text-parle-blue-600 mb-2">AI summary</h3>
-              <p className="text-sm text-parle-navy-700 whitespace-pre-wrap">{scenario.aiSummary}</p>
+              <p className="text-sm text-parle-navy-700 whitespace-pre-wrap">{displayScenario.aiSummary}</p>
             </section>
           )}
 
@@ -162,7 +172,7 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
           <button
             type="button"
             onClick={handleDelete}
-            aria-label={`Delete ${scenario.name}`}
+            aria-label={`Delete ${displayScenario.name}`}
             className="text-xs text-parle-red-600 hover:text-parle-red-700"
           >
             Delete
@@ -170,15 +180,15 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => onUseAsTemplate(scenario)}
+              onClick={() => onUseAsTemplate(displayScenario)}
               className="text-xs text-parle-navy-700 hover:text-parle-navy-900 px-3 py-1.5 rounded-lg border border-parle-navy-200"
             >
               Use as template
             </button>
             <button
               type="button"
-              onClick={() => onStart(scenario)}
-              aria-label={`Start practicing ${scenario.name}`}
+              onClick={() => onStart(displayScenario)}
+              aria-label={`Start practicing ${displayScenario.name}`}
               className="text-xs font-medium text-white px-3 py-1.5 rounded-lg bg-parle-blue-500 hover:bg-parle-blue-600"
             >
               Start

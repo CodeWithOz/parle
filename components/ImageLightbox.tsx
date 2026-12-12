@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ImageLightboxProps {
   imageDataUrl: string;
@@ -13,7 +14,14 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ imageDataUrl, onCl
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [portalReady, setPortalReady] = useState(false);
   const dragStartRef = useRef<{ mouseX: number; mouseY: number; posX: number; posY: number } | null>(null);
+
+  // Portal after mount so document.body is available (and fixed overlays escape
+  // any ancestor with `translate`, which creates a containing block).
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
 
   // Close on Escape key
   useEffect(() => {
@@ -72,12 +80,14 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ imageDataUrl, onCl
     if (e.target === e.currentTarget) onClose();
   };
 
-  return (
+  if (!portalReady) return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Image lightbox"
-      className="fixed inset-0 bg-parle-navy-900/90 z-[60] flex items-center justify-center"
+      className="modal-overlay fixed inset-0 bg-parle-navy-900/90 z-[70] flex items-center justify-center"
       onClick={handleBackdropClick}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
@@ -131,7 +141,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ imageDataUrl, onCl
 
       {/* Image */}
       <div
-        className="relative max-w-[90vw] max-h-[85vh] overflow-hidden"
+        className="modal-panel relative max-w-[90vw] max-h-[85vh] overflow-hidden"
         style={{ cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'default' }}
         onMouseDown={handleMouseDown}
       >
@@ -149,6 +159,7 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ imageDataUrl, onCl
           className="rounded-lg select-none"
         />
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

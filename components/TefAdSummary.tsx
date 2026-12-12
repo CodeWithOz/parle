@@ -42,8 +42,8 @@ export const TefAdSummary: React.FC<TefAdSummaryProps> = ({
   const currentReview = reviews[reviewIndex];
 
   return (
-    <div className="fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4 overscroll-none">
-      <div className="bg-white rounded-2xl border border-parle-navy-100 max-w-lg w-full max-h-[min(85dvh,100%)] flex flex-col min-h-0 text-center">
+    <div className="modal-overlay fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4 overscroll-none">
+      <div className="modal-panel bg-white rounded-2xl border border-parle-navy-100 max-w-lg w-full max-h-[min(85dvh,100%)] flex flex-col min-h-0 text-center">
         <div className="overflow-y-auto overscroll-y-contain flex-1 min-h-0 p-8">
         {/* Icon */}
         <div className="w-16 h-16 bg-parle-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-parle-blue-300">

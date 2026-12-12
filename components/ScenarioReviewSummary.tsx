@@ -33,12 +33,12 @@ export const ScenarioReviewSummary: React.FC<ScenarioReviewSummaryProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4 overscroll-none"
+      className="modal-overlay fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4 overscroll-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="scenario-review-title"
     >
-      <div className="bg-white rounded-2xl border border-parle-navy-100 max-w-lg w-full max-h-[min(85dvh,100%)] flex flex-col min-h-0 text-center">
+      <div className="modal-panel bg-white rounded-2xl border border-parle-navy-100 max-w-lg w-full max-h-[min(85dvh,100%)] flex flex-col min-h-0 text-center">
         <div className="overflow-y-auto overscroll-y-contain p-8 flex-1 min-h-0">
           <div className="w-16 h-16 bg-parle-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-parle-blue-300">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-parle-blue-600" viewBox="0 0 20 20" fill="currentColor">

@@ -152,7 +152,7 @@ describe('ScenarioSetup · scenario details modal', () => {
     await openList();
     clickRow();
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('"Use as template" prefills name and description and closes the modal', async () => {
@@ -161,7 +161,7 @@ describe('ScenarioSetup · scenario details modal', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Use as template' }));
     expect(props.onNameChange).toHaveBeenCalledWith('Bakery Visit');
     expect(props.onDescriptionChange).toHaveBeenCalledWith('I went to a bakery and bought bread');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('Start in the modal calls onStartPractice for a scenario with steps', async () => {
@@ -233,7 +233,7 @@ describe('ScenarioSetup · scenario details modal', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(row).toHaveFocus());
   });
 

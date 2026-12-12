@@ -155,8 +155,8 @@ export const AdPersuasionSetup: React.FC<AdPersuasionSetupProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4 overscroll-none">
-      <div className="bg-white rounded-2xl border border-parle-navy-100 max-w-lg w-full max-h-[min(90dvh,100%)] flex flex-col min-h-0">
+    <div className="modal-overlay fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4 overscroll-none">
+      <div className="modal-panel bg-white rounded-2xl border border-parle-navy-100 max-w-lg w-full max-h-[min(90dvh,100%)] flex flex-col min-h-0">
         {/* Header */}
         <div className="flex-shrink-0 flex justify-between items-center p-6 border-b border-parle-navy-100">
           <h2 className="text-xl font-bold text-parle-navy-900">Practice Ad Persuasion</h2>

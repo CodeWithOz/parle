@@ -105,12 +105,12 @@ export const TefQuestioningSummary: React.FC<TefQuestioningSummaryProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4 overscroll-none"
+      className="modal-overlay fixed inset-0 bg-parle-navy-900/40 z-50 flex items-center justify-center p-4 overscroll-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="questioning-summary-title"
     >
-      <div className="bg-white rounded-2xl border border-parle-navy-100 max-w-lg w-full max-h-[min(85dvh,100%)] flex flex-col min-h-0 text-center">
+      <div className="modal-panel bg-white rounded-2xl border border-parle-navy-100 max-w-lg w-full max-h-[min(85dvh,100%)] flex flex-col min-h-0 text-center">
         {/* Scrollable content area */}
         <div className="overflow-y-auto overscroll-y-contain p-8 flex-1 min-h-0">
           {/* Icon */}
