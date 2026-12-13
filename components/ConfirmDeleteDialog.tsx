@@ -52,7 +52,7 @@ function runningAnimations(element: HTMLElement): Animation[] {
       const iterations = effect.getTiming().iterations;
       if (iterations === Infinity) return false;
     }
-    return animation.playState === 'running' || animation.playState === 'pending';
+    return animation.playState === 'running' || animation.pending;
   });
 }
 
@@ -106,23 +106,31 @@ export const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
     let settled = false;
     closingRef.current = false;
 
-    const settle = (confirmed: boolean) => {
+    const settle = (
+      confirmed: boolean,
+      confirm = onConfirmRef.current,
+      cancel = onCancelRef.current,
+    ) => {
       if (settled) return;
       settled = true;
       dialog.returnValue = '';
-      if (confirmed) onConfirmRef.current();
-      else onCancelRef.current();
+      if (confirmed) confirm();
+      else cancel();
     };
 
     const beginClose = (value: 'delete' | 'cancel') => {
       if (closingRef.current) return;
       closingRef.current = true;
       dialog.returnValue = value;
+      // Bind this close to the callbacks that belong to the scenario being
+      // confirmed, so a later render cannot redirect the result.
+      const confirm = onConfirmRef.current;
+      const cancel = onCancelRef.current;
 
       const finish = () => {
         dialog.removeAttribute('data-closing');
         closeNow(dialog, value);
-        settle(value === 'delete');
+        settle(value === 'delete', confirm, cancel);
       };
 
       if (supportsTopLayerExit()) {

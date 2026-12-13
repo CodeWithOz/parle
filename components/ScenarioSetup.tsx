@@ -253,7 +253,13 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
 
   const askDeleteConfirm = (message: string) =>
     new Promise<boolean>((resolve) => {
-      deleteConfirmResolverRef.current?.(false);
+      // A confirmation stays pending until its exit animation settles. A later
+      // request must not replace that resolver, or the late confirm would
+      // delete the newer scenario without asking.
+      if (deleteConfirmResolverRef.current) {
+        resolve(false);
+        return;
+      }
       deleteConfirmResolverRef.current = resolve;
       setDeleteConfirmMessage(message);
     });
@@ -450,7 +456,6 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
               {showSaved && (
                 <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
                   <p className="text-parle-navy-500 text-xs mb-2">Click "Start" to practice immediately, click the row to see details, or swipe left to delete.</p>
-                  <p role="status" className="sr-only">{deleteStatus}</p>
                   {savedScenarios.map((scenario) => (
                     <SwipeToDeleteRow
                       key={scenario.id}
@@ -808,6 +813,7 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
           )}
         </div>
       </div>
+      <p role="status" className="sr-only">{deleteStatus}</p>
       <ConfirmDeleteDialog
         open={deleteConfirmMessage !== null}
         message={deleteConfirmMessage ?? ''}

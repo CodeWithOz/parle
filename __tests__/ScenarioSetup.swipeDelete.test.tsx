@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { ScenarioSetup } from '../components/ScenarioSetup';
-import { projectSwipeRest, swipePassesThreshold } from '../components/SwipeToDeleteRow';
+import { projectSwipeRest, readSwipeVelocity, swipePassesThreshold } from '../components/SwipeToDeleteRow';
 import type { Scenario } from '../types';
 import * as scenarioService from '../services/scenarioService';
 import { hasApiKeyOrEnv } from '../services/apiKeyService';
@@ -143,6 +143,34 @@ describe('swipe rest projection', () => {
     const rest = projectSwipeRest(-40, -0.1, 300);
     expect(swipePassesThreshold(rest, 300)).toBe(false);
   });
+
+  it('keeps flick velocity when release repeats the last position shortly after', () => {
+    const velocity = readSwipeVelocity([
+      { x: 0, t: 0 },
+      { x: -40, t: 32 },
+      { x: -40, t: 36 },
+    ]);
+    expect(velocity).toBeLessThan(-0.5);
+  });
+
+  it('treats a stationary hold before release as zero velocity', () => {
+    const velocity = readSwipeVelocity([
+      { x: 0, t: 0 },
+      { x: -40, t: 32 },
+      { x: -40, t: 140 },
+    ]);
+    expect(velocity).toBe(0);
+  });
+
+  it('ignores pointer travel that never moves the row left', () => {
+    const velocity = readSwipeVelocity([
+      { x: 0, t: 0 },
+      { x: 0, t: 100 },
+      { x: 0, t: 116 },
+      { x: 0, t: 120 },
+    ]);
+    expect(velocity).toBe(0);
+  });
 });
 
 describe('ScenarioSetup · swipe to delete saved scenarios', () => {
@@ -154,7 +182,7 @@ describe('ScenarioSetup · swipe to delete saved scenarios', () => {
     expect(scenarioService.deleteScenario).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(scenarioService.deleteScenario).toHaveBeenCalledWith('sc-1'));
-    expect(screen.queryByRole('dialog', { name: 'Bakery Visit' })).not.toBeInTheDocument();
+    await waitFor(() => expect(queryDeleteConfirm()).not.toBeInTheDocument());
   });
 
   it('does not start a text selection when the row is dragged', async () => {
@@ -163,6 +191,33 @@ describe('ScenarioSetup · swipe to delete saved scenarios', () => {
     const event = new Event('selectstart', { bubbles: true, cancelable: true });
     name.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('keeps swiping when a child loses pointer capture', async () => {
+    await openList();
+    const row = screen.getByText('Bakery Visit').closest('[data-swipe-row]') as HTMLElement;
+    const content = row.querySelector('.scenario-swipe-row__content') as HTMLElement;
+    fireEvent.pointerDown(row, {
+      clientX: 220,
+      clientY: 20,
+      pointerId: 1,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 180,
+      clientY: 20,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    fireEvent.lostPointerCapture(content, { pointerId: 1 });
+    fireEvent.pointerMove(row, {
+      clientX: 140,
+      clientY: 20,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    expect(content.style.translate).toBe('-80px 0');
   });
 
   it('slides the row without fading or shrinking it', async () => {
@@ -227,6 +282,45 @@ describe('ScenarioSetup · swipe to delete saved scenarios', () => {
     expect(queryDeleteConfirm()).not.toBeInTheDocument();
   });
 
+  it('accepts the next swipe after a vertical drag is released outside the row', async () => {
+    await openList();
+    const row = screen.getByText('Bakery Visit').closest('[data-swipe-row]') as HTMLElement;
+    const content = row.querySelector('.scenario-swipe-row__content') as HTMLElement;
+    fireEvent.pointerDown(row, {
+      clientX: 180,
+      clientY: 20,
+      pointerId: 1,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 182,
+      clientY: 48,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerUp(window, {
+      clientX: 182,
+      clientY: 48,
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerDown(row, {
+      clientX: 220,
+      clientY: 20,
+      pointerId: 2,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 140,
+      clientY: 20,
+      pointerId: 2,
+      pointerType: 'mouse',
+    });
+    expect(content.style.translate).toBe('-80px 0');
+  });
+
   it('does not delete when sliding to the right', async () => {
     await openList();
     swipeRow('Bakery Visit', 80, 220);
@@ -246,5 +340,63 @@ describe('ScenarioSetup · swipe to delete saved scenarios', () => {
     await openList();
     fireEvent.click(screen.getByText('Bakery Visit'));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('opens details on the next tap when the swipe produced no click', async () => {
+    await openList();
+    const row = swipeRow('Bakery Visit', 220, 190);
+    fireEvent.pointerDown(row, {
+      clientX: 180,
+      clientY: 20,
+      pointerId: 2,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.pointerUp(row, {
+      clientX: 180,
+      clientY: 20,
+      pointerId: 2,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(screen.getByText('Bakery Visit'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('keeps the pending confirmation when another delete starts before it settles', async () => {
+    const pending = new Promise<void>(() => {});
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
+      configurable: true,
+      value: () => [
+        {
+          playState: 'running',
+          finished: pending,
+          effect: { getTiming: () => ({ iterations: 1 }) },
+        },
+      ],
+    });
+
+    try {
+      await openList();
+      fireEvent.click(screen.getByRole('button', { name: 'Delete scenario Bakery Visit' }));
+      const dialog = await findDeleteConfirm();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete scenario Hotel Check-in' }));
+      expect(scenarioService.deleteScenario).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Delete scenario' })).toHaveTextContent('Bakery Visit');
+      expect(screen.getByText('Hotel Check-in')).toBeInTheDocument();
+    } finally {
+      delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
+    }
+  });
+
+  it('keeps the delete status available after the last scenario is removed', async () => {
+    vi.mocked(scenarioService.deleteScenario).mockResolvedValue([]);
+    await openList([scenario]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete scenario Bakery Visit' }));
+    const dialog = await findDeleteConfirm();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(scenarioService.deleteScenario).toHaveBeenCalledWith('sc-1'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Bakery Visit deleted'));
   });
 });

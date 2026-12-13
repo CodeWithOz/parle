@@ -7,6 +7,8 @@ export const SWIPE_COMMIT_RATIO = 0.5;
 const COAST_DECAY = 0.006;
 const MAX_VELOCITY = 2.5;
 const MIN_VELOCITY_DT = 8;
+/** A pause this long before release means the flick has already stopped. */
+const HOLD_MS = 80;
 const SNAP_MS = 180;
 const COLLAPSE_MS = 220;
 
@@ -55,7 +57,8 @@ function prefersReducedMotion(): boolean {
 }
 
 function measureWidth(el: HTMLElement): number {
-  return Math.max(el.clientWidth, el.getBoundingClientRect().width, FALLBACK_WIDTH);
+  const measured = Math.max(el.clientWidth, el.getBoundingClientRect().width);
+  return measured > 0 ? measured : FALLBACK_WIDTH;
 }
 
 function measureHeight(el: HTMLElement): number {
@@ -65,10 +68,22 @@ function measureHeight(el: HTMLElement): number {
 export function readSwipeVelocity(samples: PointerSample[]): number {
   if (samples.length < 2) return 0;
   const last = samples[samples.length - 1];
-  const prev = samples[samples.length - 2];
-  const dt = last.t - prev.t;
+
+  let holdStart = last;
+  for (let i = samples.length - 2; i >= 0; i--) {
+    if (samples[i].x !== last.x) break;
+    holdStart = samples[i];
+  }
+  if (last.t - holdStart.t >= HOLD_MS) return 0;
+
+  let start = samples[0];
+  for (let i = samples.length - 2; i >= 0; i--) {
+    start = samples[i];
+    if (last.t - samples[i].t >= MIN_VELOCITY_DT) break;
+  }
+  const dt = last.t - start.t;
   if (dt < MIN_VELOCITY_DT) return 0;
-  const velocity = (last.x - prev.x) / dt;
+  const velocity = (last.x - start.x) / dt;
   return Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, velocity));
 }
 
@@ -100,6 +115,7 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
   const rafRef = useRef<number | null>(null);
   const busyRef = useRef(false);
   const samplesRef = useRef<PointerSample[]>([]);
+  const finishGestureRef = useRef<() => void>(() => {});
 
   const [offsetX, setOffsetX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -128,8 +144,18 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
       event.preventDefault();
     };
     wrapper.addEventListener('selectstart', blockSelection);
+    const endOutsideRelease = (event: PointerEvent) => {
+      if (!activeRef.current || pointerIdRef.current !== event.pointerId) return;
+      samplesRef.current.push({ x: offsetRef.current, t: performance.now() });
+      if (samplesRef.current.length > 6) samplesRef.current.shift();
+      finishGestureRef.current();
+    };
+    window.addEventListener('pointerup', endOutsideRelease);
+    window.addEventListener('pointercancel', endOutsideRelease);
     return () => {
       wrapper.removeEventListener('selectstart', blockSelection);
+      window.removeEventListener('pointerup', endOutsideRelease);
+      window.removeEventListener('pointercancel', endOutsideRelease);
       stopAnimation();
     };
   }, []);
@@ -198,18 +224,26 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
       rafRef.current = requestAnimationFrame(tick);
     });
 
-    const removed = await onDelete();
-    if (!removed) snapBack();
-    else busyRef.current = false;
+    try {
+      const removed = await onDelete();
+      if (!removed) snapBack();
+      else busyRef.current = false;
+    } catch {
+      snapBack();
+    }
   };
 
   const confirmThenRemove = async () => {
-    const confirmed = await onRequestDelete();
-    if (!confirmed) {
+    try {
+      const confirmed = await onRequestDelete();
+      if (!confirmed) {
+        snapBack();
+        return;
+      }
+      await collapseAndDelete();
+    } catch {
       snapBack();
-      return;
     }
-    await collapseAndDelete();
   };
 
   const finishGesture = () => {
@@ -245,6 +279,9 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // A drag does not always produce the click that would clear this flag.
+    if (!activeRef.current) suppressClickRef.current = false;
+    if (activeRef.current) return;
     if (disabled || busyRef.current) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -261,7 +298,7 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
     startXRef.current = e.clientX;
     startYRef.current = e.clientY;
     widthRef.current = measureWidth(wrapper);
-    samplesRef.current = [{ x: e.clientX, t: performance.now() }];
+    samplesRef.current = [{ x: offsetRef.current, t: performance.now() }];
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -292,18 +329,17 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
     if (axisRef.current !== 'horizontal') return;
 
     e.preventDefault();
-    const now = performance.now();
-    const samples = samplesRef.current;
-    samples.push({ x: e.clientX, t: now });
-    if (samples.length > 6) samples.shift();
     const width = widthRef.current;
     applyOffset(Math.max(-width, Math.min(0, dx)));
+    const samples = samplesRef.current;
+    samples.push({ x: offsetRef.current, t: performance.now() });
+    if (samples.length > 6) samples.shift();
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!activeRef.current || pointerIdRef.current !== e.pointerId) return;
     const samples = samplesRef.current;
-    samples.push({ x: e.clientX, t: performance.now() });
+    samples.push({ x: offsetRef.current, t: performance.now() });
     if (samples.length > 6) samples.shift();
     finishGesture();
   };
@@ -324,6 +360,8 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
     }
   };
 
+  finishGestureRef.current = finishGesture;
+
   const opacity = removing ? 1 - removeProgress : 1;
   const height = removing && baseHeight > 0
     ? Math.max(0, baseHeight * (1 - removeProgress))
@@ -341,8 +379,15 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
-      onLostPointerCapture={() => {
+      onLostPointerCapture={(e) => {
+        // Capture moving from a child onto the row bubbles lostpointercapture.
+        // That transfer must not end the swipe while the pointer is still down.
+        if (e.target !== e.currentTarget) return;
+        if (pointerIdRef.current !== e.pointerId) return;
         if (activeRef.current) finishGesture();
+      }}
+      onKeyDownCapture={() => {
+        suppressClickRef.current = false;
       }}
       onClickCapture={(e) => {
         if (!suppressClickRef.current) return;

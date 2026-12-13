@@ -303,7 +303,7 @@ body {
   position: relative;
   overflow: hidden;
   border-radius: 0.5rem;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   translate: 0px;
   -webkit-user-select: none;
   user-select: none;
