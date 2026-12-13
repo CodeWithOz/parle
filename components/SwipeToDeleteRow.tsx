@@ -241,14 +241,6 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
     startYRef.current = e.clientY;
     widthRef.current = measureWidth(wrapper);
     samplesRef.current = [{ x: e.clientX, t: performance.now() }];
-
-    if (typeof wrapper.setPointerCapture === 'function') {
-      try {
-        wrapper.setPointerCapture(e.pointerId);
-      } catch {
-        // Capture is unavailable in some environments (e.g. jsdom).
-      }
-    }
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -265,6 +257,14 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
       }
       axisRef.current = 'horizontal';
       setDragging(true);
+      const wrapper = wrapperRef.current;
+      if (wrapper && typeof wrapper.setPointerCapture === 'function') {
+        try {
+          wrapper.setPointerCapture(e.pointerId);
+        } catch {
+          // Capture is unavailable in some environments (e.g. jsdom).
+        }
+      }
     }
 
     if (axisRef.current !== 'horizontal') return;
