@@ -157,6 +157,14 @@ describe('ScenarioSetup · swipe to delete saved scenarios', () => {
     expect(screen.queryByRole('dialog', { name: 'Bakery Visit' })).not.toBeInTheDocument();
   });
 
+  it('does not start a text selection when the row is dragged', async () => {
+    await openList();
+    const name = screen.getByText('Bakery Visit');
+    const event = new Event('selectstart', { bubbles: true, cancelable: true });
+    name.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   it('slides the row without fading or shrinking it', async () => {
     await openList();
     const row = screen.getByText('Bakery Visit').closest('[data-swipe-row]') as HTMLElement;

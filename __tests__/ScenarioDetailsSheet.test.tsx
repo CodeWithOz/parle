@@ -202,20 +202,20 @@ describe('ScenarioDetailsSheet · actions', () => {
     expect(props.onStart).not.toHaveBeenCalled();
   });
 
-  it('asks for confirmation then calls onDelete with the scenario', () => {
+  it('asks for confirmation then calls onDelete with the scenario', async () => {
     const { props } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Delete Bakery Visit' }));
-    const confirm = screen.getByRole('dialog', { name: 'Delete scenario' });
+    const confirm = await screen.findByRole('dialog', { name: 'Delete scenario' });
     expect(confirm).toHaveTextContent('Bakery Visit');
     expect(props.onDelete).not.toHaveBeenCalled();
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     expect(props.onDelete).toHaveBeenCalledWith(FULL);
   });
 
-  it('does not call onDelete when the confirmation is declined', () => {
+  it('does not call onDelete when the confirmation is declined', async () => {
     const { props } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Delete Bakery Visit' }));
-    const confirm = screen.getByRole('dialog', { name: 'Delete scenario' });
+    const confirm = await screen.findByRole('dialog', { name: 'Delete scenario' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     expect(props.onDelete).not.toHaveBeenCalled();
   });

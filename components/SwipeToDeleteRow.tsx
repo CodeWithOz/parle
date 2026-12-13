@@ -41,6 +41,13 @@ interface PointerSample {
   t: number;
 }
 
+function clearTextSelection() {
+  const selection = typeof window !== 'undefined' ? window.getSelection?.() : null;
+  if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+    selection.removeAllRanges();
+  }
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
@@ -112,7 +119,20 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
     }
   };
 
-  useEffect(() => () => stopAnimation(), []);
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const blockSelection = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('button, input, textarea, a')) return;
+      event.preventDefault();
+    };
+    wrapper.addEventListener('selectstart', blockSelection);
+    return () => {
+      wrapper.removeEventListener('selectstart', blockSelection);
+      stopAnimation();
+    };
+  }, []);
 
   const animateOffsetTo = (
     to: number,
@@ -234,6 +254,7 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
     if (!wrapper) return;
 
     stopAnimation();
+    clearTextSelection();
     activeRef.current = true;
     axisRef.current = 'undecided';
     pointerIdRef.current = e.pointerId;
@@ -256,6 +277,7 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
         return;
       }
       axisRef.current = 'horizontal';
+      clearTextSelection();
       setDragging(true);
       const wrapper = wrapperRef.current;
       if (wrapper && typeof wrapper.setPointerCapture === 'function') {

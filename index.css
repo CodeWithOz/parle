@@ -305,12 +305,19 @@ body {
   border-radius: 0.5rem;
   touch-action: pan-y;
   translate: 0px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.scenario-swipe-row,
+.scenario-swipe-row * {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .scenario-swipe-row.is-dragging {
   cursor: grabbing;
-  -webkit-user-select: none;
-  user-select: none;
 }
 
 .scenario-swipe-row__action {
@@ -344,20 +351,84 @@ body {
   border-radius: 1rem;
   background: #fff;
   color: var(--color-parle-navy-900);
+  opacity: 0;
   overscroll-behavior: contain;
+  transition-property: opacity, translate, display, overlay;
+  transition-duration: 0.28s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-delete-dialog {
+    translate: 0 0.75rem;
+  }
+}
+
+:is(.confirm-delete-dialog[open]):where(:not([data-closing])) {
+  opacity: 1;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@starting-style {
+  :is(.confirm-delete-dialog[open]):where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.confirm-delete-dialog[open]):where(:not([data-closing])) {
+    translate: 0 0;
+  }
+
+  @starting-style {
+    :is(.confirm-delete-dialog[open]):where(:not([data-closing])) {
+      translate: 0 1.25rem;
+    }
+  }
 }
 
 .confirm-delete-dialog::backdrop {
-  background: rgb(28 43 58 / 0.4);
+  background-color: rgb(28 43 58 / 0);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.28s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+:is(.confirm-delete-dialog[open]):where(:not([data-closing]))::backdrop {
+  background-color: rgb(28 43 58 / 0.4);
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@starting-style {
+  :is(.confirm-delete-dialog[open]):where(:not([data-closing]))::backdrop {
+    background-color: rgb(28 43 58 / 0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .modal-overlay,
-  .modal-panel {
+  .modal-panel,
+  .confirm-delete-dialog,
+  .confirm-delete-dialog::backdrop {
     transition-duration: 0.12s;
+  }
+
+  .modal-overlay,
+  .modal-panel {
     transition-property: opacity;
+  }
+
+  .confirm-delete-dialog {
+    translate: none;
+    transition-property: opacity, display, overlay;
+  }
+
+  .confirm-delete-dialog::backdrop {
+    transition-property: background-color, display, overlay;
   }
 
   @starting-style {

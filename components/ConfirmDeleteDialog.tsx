@@ -21,8 +21,55 @@ function openModal(dialog: HTMLDialogElement) {
   dialog.setAttribute('open', '');
 }
 
-function closeModal(dialog: HTMLDialogElement, value: string) {
-  if (typeof dialog.close === 'function' && dialog.open) {
+const EXIT_FAILSAFE_MS = 2000;
+
+let supportsDisplayTransition: boolean | undefined;
+
+function canTransitionDisplay(): boolean {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+    return false;
+  }
+  const probe = document.createElement('div');
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return supportsDisplayTransition;
+}
+
+function supportsTopLayerExit(): boolean {
+  return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+}
+
+function runningAnimations(element: HTMLElement): Animation[] {
+  if (typeof element.getAnimations !== 'function') return [];
+  return element.getAnimations({ subtree: true }).filter((animation) => {
+    const effect = animation.effect;
+    if (effect && 'getTiming' in effect) {
+      const iterations = effect.getTiming().iterations;
+      if (iterations === Infinity) return false;
+    }
+    return animation.playState === 'running' || animation.playState === 'pending';
+  });
+}
+
+function waitForExit(element: HTMLElement): Promise<void> {
+  const animations = runningAnimations(element);
+  if (animations.length === 0) return Promise.resolve();
+  return Promise.race([
+    Promise.allSettled(animations.map((animation) => animation.finished)).then(() => undefined),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, EXIT_FAILSAFE_MS);
+    }),
+  ]);
+}
+
+function closeNow(dialog: HTMLDialogElement, value: string) {
+  if (!dialog.open) return;
+  if (typeof dialog.close === 'function') {
     dialog.close(value);
     return;
   }
@@ -42,16 +89,13 @@ export const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
   const descriptionId = useId();
   const onConfirmRef = useRef(onConfirm);
   const onCancelRef = useRef(onCancel);
-  const settledByChoiceRef = useRef(false);
+  const closingRef = useRef(false);
+  const beginCloseRef = useRef<(value: 'delete' | 'cancel') => void>(() => {});
   onConfirmRef.current = onConfirm;
   onCancelRef.current = onCancel;
 
   const choose = (confirmed: boolean) => {
-    settledByChoiceRef.current = true;
-    const dialog = dialogRef.current;
-    if (dialog) closeModal(dialog, confirmed ? 'delete' : 'cancel');
-    if (confirmed) onConfirmRef.current();
-    else onCancelRef.current();
+    beginCloseRef.current(confirmed ? 'delete' : 'cancel');
   };
 
   useLayoutEffect(() => {
@@ -59,20 +103,60 @@ export const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
     if (!open || !dialog) return;
 
     let ignoreClose = false;
-    settledByChoiceRef.current = false;
-    const handleClose = () => {
-      if (ignoreClose || settledByChoiceRef.current) {
-        settledByChoiceRef.current = false;
-        return;
-      }
-      const confirmed = dialog.returnValue === 'delete';
+    let settled = false;
+    closingRef.current = false;
+
+    const settle = (confirmed: boolean) => {
+      if (settled) return;
+      settled = true;
       dialog.returnValue = '';
       if (confirmed) onConfirmRef.current();
       else onCancelRef.current();
     };
+
+    const beginClose = (value: 'delete' | 'cancel') => {
+      if (closingRef.current) return;
+      closingRef.current = true;
+      dialog.returnValue = value;
+
+      const finish = () => {
+        dialog.removeAttribute('data-closing');
+        closeNow(dialog, value);
+        settle(value === 'delete');
+      };
+
+      if (supportsTopLayerExit()) {
+        closeNow(dialog, value);
+      } else {
+        dialog.setAttribute('data-closing', '');
+      }
+
+      void dialog.getBoundingClientRect();
+      if (runningAnimations(dialog).length === 0) {
+        finish();
+        return;
+      }
+      void waitForExit(dialog).then(finish);
+    };
+    beginCloseRef.current = beginClose;
+
+    const handleClose = () => {
+      if (ignoreClose || closingRef.current) return;
+      settle(dialog.returnValue === 'delete');
+    };
+    const handleCancel = (event: Event) => {
+      event.preventDefault();
+      beginClose('cancel');
+    };
     dialog.addEventListener('close', handleClose);
-    openModal(dialog);
-    dialog.querySelector<HTMLElement>('[data-confirm-cancel]')?.focus();
+    dialog.addEventListener('cancel', handleCancel);
+    // Let the closed dialog style exist for one frame so @starting-style can
+    // transition opacity and translate on entry, matching the other modals.
+    const openFrame = requestAnimationFrame(() => {
+      if (!dialog.isConnected || closingRef.current) return;
+      openModal(dialog);
+      dialog.querySelector<HTMLElement>('[data-confirm-cancel]')?.focus();
+    });
 
     const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype;
     let pressedOutside = false;
@@ -89,7 +173,7 @@ export const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
       pressedOutside = isOutside(event);
     };
     const onPointerUp = (event: PointerEvent) => {
-      if (pressedOutside && isOutside(event)) closeModal(dialog, 'cancel');
+      if (pressedOutside && isOutside(event)) beginClose('cancel');
     };
     if (!supportsClosedBy) {
       dialog.addEventListener('pointerdown', onPointerDown);
@@ -97,14 +181,14 @@ export const ConfirmDeleteDialog: React.FC<ConfirmDeleteDialogProps> = ({
     }
 
     return () => {
+      cancelAnimationFrame(openFrame);
       ignoreClose = true;
+      beginCloseRef.current = () => {};
       dialog.removeEventListener('close', handleClose);
+      dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('pointerdown', onPointerDown);
       dialog.removeEventListener('pointerup', onPointerUp);
-      if (dialog.open) {
-        if (typeof dialog.close === 'function') dialog.close();
-        else dialog.removeAttribute('open');
-      }
+      if (dialog.open && !closingRef.current) closeNow(dialog, 'cancel');
     };
   }, [open]);
 
