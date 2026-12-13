@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 const LOCK_PX = 8;
+const AXIS_DECIDE_PX = 20;
+const VERTICAL_DOMINANCE = 1.75;
 /** Commit once the row has travelled half its own width, including coasting. */
 export const SWIPE_COMMIT_RATIO = 0.5;
 /** Exponential decay rate (1/ms) for the flick that continues after release. */
@@ -97,6 +99,37 @@ export function swipePassesThreshold(rest: number, width: number): boolean {
   return rest <= -width * SWIPE_COMMIT_RATIO + 0.5;
 }
 
+/**
+ * Choose the gesture axis from the finger travel since pointer down.
+ * A left swipe on a phone often starts with some vertical drift, so a
+ * gesture stays undecided until the direction is clear. A mostly vertical
+ * movement still belongs to the list scroll.
+ */
+export function decideSwipeAxis(dx: number, dy: number): 'undecided' | 'horizontal' | 'vertical' {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  if (absX < LOCK_PX && absY < LOCK_PX) return 'undecided';
+
+  if (absY >= 14 && absY > absX * VERTICAL_DOMINANCE && absX < LOCK_PX * 1.5) {
+    return 'vertical';
+  }
+
+  if (absX >= LOCK_PX && absX >= absY * 0.7) {
+    return 'horizontal';
+  }
+
+  if (absX < AXIS_DECIDE_PX && absY < AXIS_DECIDE_PX) return 'undecided';
+
+  if (absY > absX * 1.25) return 'vertical';
+  return 'horizontal';
+}
+
+function shouldHoldHorizontalTouch(dx: number, dy: number, axis: 'undecided' | 'horizontal' | 'vertical'): boolean {
+  if (axis === 'horizontal') return true;
+  if (axis === 'vertical') return false;
+  return dx <= -6 && Math.abs(dx) >= Math.abs(dy) * 0.55;
+}
+
 export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
   children,
   onRequestDelete,
@@ -144,6 +177,16 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
       event.preventDefault();
     };
     wrapper.addEventListener('selectstart', blockSelection);
+    const holdHorizontalTouch = (event: TouchEvent) => {
+      if (!activeRef.current) return;
+      const touch = event.touches[0];
+      if (!touch) return;
+      const dx = touch.clientX - startXRef.current;
+      const dy = touch.clientY - startYRef.current;
+      if (!shouldHoldHorizontalTouch(dx, dy, axisRef.current)) return;
+      if (event.cancelable) event.preventDefault();
+    };
+    wrapper.addEventListener('touchmove', holdHorizontalTouch, { passive: false });
     const endOutsideRelease = (event: PointerEvent) => {
       if (!activeRef.current || pointerIdRef.current !== event.pointerId) return;
       samplesRef.current.push({ x: offsetRef.current, t: performance.now() });
@@ -154,6 +197,7 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
     window.addEventListener('pointercancel', endOutsideRelease);
     return () => {
       wrapper.removeEventListener('selectstart', blockSelection);
+      wrapper.removeEventListener('touchmove', holdHorizontalTouch);
       window.removeEventListener('pointerup', endOutsideRelease);
       window.removeEventListener('pointercancel', endOutsideRelease);
       stopAnimation();
@@ -308,8 +352,9 @@ export const SwipeToDeleteRow: React.FC<SwipeToDeleteRowProps> = ({
     const dy = e.clientY - startYRef.current;
 
     if (axisRef.current === 'undecided') {
-      if (Math.abs(dx) < LOCK_PX && Math.abs(dy) < LOCK_PX) return;
-      if (Math.abs(dy) > Math.abs(dx)) {
+      const axis = decideSwipeAxis(dx, dy);
+      if (axis === 'undecided') return;
+      if (axis === 'vertical') {
         axisRef.current = 'vertical';
         return;
       }

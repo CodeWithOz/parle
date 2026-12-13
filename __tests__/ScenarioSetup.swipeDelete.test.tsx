@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { ScenarioSetup } from '../components/ScenarioSetup';
-import { projectSwipeRest, readSwipeVelocity, swipePassesThreshold } from '../components/SwipeToDeleteRow';
+import { decideSwipeAxis, projectSwipeRest, readSwipeVelocity, swipePassesThreshold } from '../components/SwipeToDeleteRow';
 import type { Scenario } from '../types';
 import * as scenarioService from '../services/scenarioService';
 import { hasApiKeyOrEnv } from '../services/apiKeyService';
@@ -162,6 +162,16 @@ describe('swipe rest projection', () => {
     expect(velocity).toBe(0);
   });
 
+  it('keeps a left swipe undecided when the finger first drifts downward', () => {
+    expect(decideSwipeAxis(-4, 9)).toBe('undecided');
+    expect(decideSwipeAxis(-16, 12)).toBe('horizontal');
+  });
+
+  it('treats a mostly vertical movement as a list scroll', () => {
+    expect(decideSwipeAxis(-2, 28)).toBe('vertical');
+    expect(decideSwipeAxis(-1, -14)).toBe('vertical');
+  });
+
   it('ignores pointer travel that never moves the row left', () => {
     const velocity = readSwipeVelocity([
       { x: 0, t: 0 },
@@ -280,6 +290,84 @@ describe('ScenarioSetup · swipe to delete saved scenarios', () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(scenarioService.deleteScenario).not.toHaveBeenCalled();
     expect(queryDeleteConfirm()).not.toBeInTheDocument();
+  });
+
+  it('keeps sliding left when the finger drifts vertically after the swipe starts', async () => {
+    await openList();
+    const row = screen.getByText('Bakery Visit').closest('[data-swipe-row]') as HTMLElement;
+    const content = row.querySelector('.scenario-swipe-row__content') as HTMLElement;
+    fireEvent.pointerDown(row, {
+      clientX: 220,
+      clientY: 20,
+      pointerId: 1,
+      button: 0,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 180,
+      clientY: 20,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 140,
+      clientY: 58,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    expect(content.style.translate).toBe('-80px 0');
+  });
+
+  it('starts a left swipe even when the finger first moves slightly downward', async () => {
+    await openList();
+    const row = screen.getByText('Bakery Visit').closest('[data-swipe-row]') as HTMLElement;
+    const content = row.querySelector('.scenario-swipe-row__content') as HTMLElement;
+    fireEvent.pointerDown(row, {
+      clientX: 220,
+      clientY: 20,
+      pointerId: 1,
+      button: 0,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 216,
+      clientY: 29,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 160,
+      clientY: 36,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    expect(content.style.translate).toBe('-60px 0');
+  });
+
+  it('leaves a mostly vertical drag to the list scroll', async () => {
+    await openList();
+    const row = screen.getByText('Bakery Visit').closest('[data-swipe-row]') as HTMLElement;
+    const content = row.querySelector('.scenario-swipe-row__content') as HTMLElement;
+    fireEvent.pointerDown(row, {
+      clientX: 180,
+      clientY: 20,
+      pointerId: 1,
+      button: 0,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 178,
+      clientY: 48,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    fireEvent.pointerMove(row, {
+      clientX: 120,
+      clientY: 56,
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    expect(content.style.translate === '0px' || content.style.translate === '0px 0' || content.style.translate === '').toBe(true);
   });
 
   it('accepts the next swipe after a vertical drag is released outside the row', async () => {
