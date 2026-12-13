@@ -3,8 +3,9 @@ import { Scenario, Character } from '../types';
 import { loadScenarios, saveScenario, deleteScenario, generateId } from '../services/scenarioService';
 import { hasApiKeyOrEnv } from '../services/apiKeyService';
 import { DURABLE_DATA_CHANGED_EVENT } from '../services/backupService';
-import { confirmDelete } from '../utils/confirmDelete';
 import { ScenarioDetailsSheet } from './ScenarioDetailsSheet';
+import { SwipeToDeleteRow } from './SwipeToDeleteRow';
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 
 interface ScenarioSetupProps {
   onStartPractice: (scenario: Scenario) => void | Promise<void>;
@@ -89,6 +90,9 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
   const [savedScenariosError, setSavedScenariosError] = useState<string | null>(null);
   const [isStartingPractice, setIsStartingPractice] = useState(false);
   const [detailsScenarioId, setDetailsScenarioId] = useState<string | null>(null);
+  const [deleteStatus, setDeleteStatus] = useState('');
+  const [deleteConfirmMessage, setDeleteConfirmMessage] = useState<string | null>(null);
+  const deleteConfirmResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
   const detailsOpenerRef = useRef<HTMLElement | null>(null);
   const activeDetailsIdRef = useRef<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -226,11 +230,12 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
     }
   };
 
-  const performDeleteSaved = async (scenario: Scenario, fromDetails = false) => {
+  const performDeleteSaved = async (scenario: Scenario, fromDetails = false): Promise<boolean> => {
     try {
       const updated = await deleteScenario(scenario.id);
       setSavedScenarios(updated);
       setDetailsScenarioId((id) => (id === scenario.id ? null : id));
+      setDeleteStatus(`${scenario.name} deleted`);
       // Skip if the user has since closed this sheet or opened another one.
       if (fromDetails && activeDetailsIdRef.current === scenario.id) {
         // The opener row is gone; move focus to a surviving control once the
@@ -238,17 +243,37 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
         detailsOpenerRef.current = null;
         setTimeout(() => (savedToggleRef.current ?? headerCloseRef.current)?.focus(), 0);
       }
+      return true;
     } catch (error) {
       console.error('Error deleting scenario:', error);
       alert(`Failed to delete scenario: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      return false;
     }
+  };
+
+  const askDeleteConfirm = (message: string) =>
+    new Promise<boolean>((resolve) => {
+      deleteConfirmResolverRef.current?.(false);
+      deleteConfirmResolverRef.current = resolve;
+      setDeleteConfirmMessage(message);
+    });
+
+  const settleDeleteConfirm = (confirmed: boolean) => {
+    const resolve = deleteConfirmResolverRef.current;
+    deleteConfirmResolverRef.current = null;
+    setDeleteConfirmMessage(null);
+    resolve?.(confirmed);
   };
 
   const handleDeleteSaved = async (scenario: Scenario, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (confirmDelete(`Delete "${scenario.name}"? This cannot be undone.`)) {
+    if (await askDeleteConfirm(`Delete "${scenario.name}"? This cannot be undone.`)) {
       await performDeleteSaved(scenario);
     }
+  };
+
+  const requestSwipeDeleteSaved = (scenario: Scenario): Promise<boolean> => {
+    return askDeleteConfirm(`Delete "${scenario.name}"? This cannot be undone.`);
   };
 
   // Roadmap editor handlers — controlled: every interaction calls
@@ -424,53 +449,59 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
 
               {showSaved && (
                 <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
-                  <p className="text-parle-navy-500 text-xs mb-2">Click "Start" to practice immediately, or click the row to see details.</p>
+                  <p className="text-parle-navy-500 text-xs mb-2">Click "Start" to practice immediately, click the row to see details, or swipe left to delete.</p>
+                  <p role="status" className="sr-only">{deleteStatus}</p>
                   {savedScenarios.map((scenario) => (
-                    <div
+                    <SwipeToDeleteRow
                       key={scenario.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => openDetails(scenario, e.currentTarget)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openDetails(scenario, e.currentTarget);
-                        }
-                      }}
-                      className="flex justify-between items-center p-3 bg-parle-blue-50 rounded-lg cursor-pointer hover:bg-parle-blue-100 transition-colors focus:outline-none focus:ring-2 focus:ring-parle-blue-500"
+                      onRequestDelete={() => requestSwipeDeleteSaved(scenario)}
+                      onDelete={() => performDeleteSaved(scenario)}
                     >
-                      <div className="flex-1 min-w-0 mr-3">
-                        <p className="text-parle-navy-900 font-medium">{scenario.name}</p>
-                        <p className="text-parle-navy-500 text-sm truncate">
-                          {scenario.description.length > 80
-                            ? `${scenario.description.substring(0, 80)}...`
-                            : scenario.description}
-                        </p>
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => openDetails(scenario, e.currentTarget)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openDetails(scenario, e.currentTarget);
+                          }
+                        }}
+                        className="flex justify-between items-center p-3 bg-parle-blue-50 rounded-lg cursor-pointer hover:bg-parle-blue-100 transition-colors focus:outline-none focus:ring-2 focus:ring-parle-blue-500"
+                      >
+                        <div className="flex-1 min-w-0 mr-3">
+                          <p className="text-parle-navy-900 font-medium">{scenario.name}</p>
+                          <p className="text-parle-navy-500 text-sm truncate">
+                            {scenario.description.length > 80
+                              ? `${scenario.description.substring(0, 80)}...`
+                              : scenario.description}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => handleQuickStart(scenario, e)}
+                            disabled={isStartingPractice}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            aria-label={`Start practicing ${scenario.name}`}
+                            className="px-3 py-1.5 bg-parle-blue-500 hover:bg-parle-blue-600 text-white text-xs font-medium rounded transition-colors"
+                          >
+                            Start
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteSaved(scenario, e)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            aria-label={`Delete scenario ${scenario.name}`}
+                            className="p-1.5 hover:bg-parle-red-50 rounded transition-colors"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-parle-navy-400 hover:text-parle-red-500" viewBox="0 0 20 20" fill="currentColor">
+                              <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                            </svg>
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => handleQuickStart(scenario, e)}
-                          disabled={isStartingPractice}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          aria-label={`Start practicing ${scenario.name}`}
-                          className="px-3 py-1.5 bg-parle-blue-500 hover:bg-parle-blue-600 text-white text-xs font-medium rounded transition-colors"
-                        >
-                          Start
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteSaved(scenario, e)}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          aria-label={`Delete scenario ${scenario.name}`}
-                          className="p-1.5 hover:bg-parle-red-50 rounded transition-colors"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-parle-navy-400 hover:text-parle-red-500" viewBox="0 0 20 20" fill="currentColor">
-                            <path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
+                    </SwipeToDeleteRow>
                   ))}
                 </div>
               )}
@@ -777,6 +808,12 @@ export const ScenarioSetup: React.FC<ScenarioSetupProps> = ({
           )}
         </div>
       </div>
+      <ConfirmDeleteDialog
+        open={deleteConfirmMessage !== null}
+        message={deleteConfirmMessage ?? ''}
+        onConfirm={() => settleDeleteConfirm(true)}
+        onCancel={() => settleDeleteConfirm(false)}
+      />
       <ScenarioDetailsSheet
         open={detailsScenario !== null}
         scenario={detailsScenario}

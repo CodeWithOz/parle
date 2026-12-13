@@ -10,7 +10,7 @@
  *   - role="dialog" aria-modal="true" aria-labelledby -> heading with the name
  *   - header X button: aria-label="Close"
  *   - footer buttons: "Start practicing <name>", "Delete <name>", "Use as template"
- *   - Delete asks confirmDelete() (utils/confirmDelete.ts) first
+ *   - Delete asks for confirmation in a dialog first
  *   - sections with no data are hidden
  *
  * Tests FAIL before the implementation exists.
@@ -19,15 +19,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { Scenario } from '../types';
-
-vi.mock('../utils/confirmDelete', () => ({
-  confirmDelete: vi.fn(() => true),
-}));
-
-import { confirmDelete } from '../utils/confirmDelete';
 import { ScenarioDetailsSheet } from '../components/ScenarioDetailsSheet';
-
-const mockConfirm = vi.mocked(confirmDelete);
 
 const FULL: Scenario = {
   id: 'full-1',
@@ -70,8 +62,7 @@ function setup(scenario: Scenario | null = FULL, open = true) {
 }
 
 beforeEach(() => {
-  mockConfirm.mockReset();
-  mockConfirm.mockReturnValue(true);
+  vi.clearAllMocks();
 });
 
 describe('ScenarioDetailsSheet · closed state', () => {
@@ -214,16 +205,18 @@ describe('ScenarioDetailsSheet · actions', () => {
   it('asks for confirmation then calls onDelete with the scenario', () => {
     const { props } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Delete Bakery Visit' }));
-    expect(mockConfirm).toHaveBeenCalledTimes(1);
-    expect(mockConfirm.mock.calls[0][0]).toContain('Bakery Visit');
+    const confirm = screen.getByRole('dialog', { name: 'Delete scenario' });
+    expect(confirm).toHaveTextContent('Bakery Visit');
+    expect(props.onDelete).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     expect(props.onDelete).toHaveBeenCalledWith(FULL);
   });
 
   it('does not call onDelete when the confirmation is declined', () => {
-    mockConfirm.mockReturnValue(false);
     const { props } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Delete Bakery Visit' }));
-    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    const confirm = screen.getByRole('dialog', { name: 'Delete scenario' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     expect(props.onDelete).not.toHaveBeenCalled();
   });
 });

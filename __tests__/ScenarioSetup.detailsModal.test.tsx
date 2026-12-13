@@ -24,11 +24,6 @@ vi.mock('../services/apiKeyService', () => ({
   hasApiKeyOrEnv: vi.fn(() => true),
 }));
 
-vi.mock('../utils/confirmDelete', () => ({
-  confirmDelete: vi.fn(() => true),
-}));
-import { confirmDelete } from '../utils/confirmDelete';
-
 vi.mock('../services/scenarioService', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/scenarioService')>();
   return {
@@ -42,9 +37,12 @@ vi.mock('../services/scenarioService', async (importOriginal) => {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(hasApiKeyOrEnv).mockReturnValue(true);
-  vi.mocked(confirmDelete).mockReturnValue(true);
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
+
+async function confirmScenarioDelete() {
+  const dialog = await screen.findByRole('dialog', { name: 'Delete scenario' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+}
 
 function baseProps(overrides: Record<string, unknown> = {}) {
   return {
@@ -144,8 +142,9 @@ describe('ScenarioSetup · scenario details modal', () => {
   it('row Delete button deletes without opening the modal', async () => {
     await openList();
     fireEvent.click(screen.getByRole('button', { name: 'Delete scenario Bakery Visit' }));
+    await confirmScenarioDelete();
     await waitFor(() => expect(scenarioService.deleteScenario).toHaveBeenCalledWith('sc-1'));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Bakery Visit' })).not.toBeInTheDocument();
   });
 
   it('Close button dismisses the modal', async () => {
@@ -202,19 +201,20 @@ describe('ScenarioSetup · scenario details modal', () => {
     clickRow();
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Bakery Visit' }));
+    await confirmScenarioDelete();
     await waitFor(() => expect(scenarioService.deleteScenario).toHaveBeenCalledWith('sc-1'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('declining the confirmation in the modal keeps the scenario and the modal', async () => {
-    vi.mocked(confirmDelete).mockReturnValue(false);
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     await openList();
     clickRow();
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Bakery Visit' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete scenario' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     expect(scenarioService.deleteScenario).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Bakery Visit' })).toBeInTheDocument();
   });
 
   it('asks for delete confirmation exactly once on the modal delete path', async () => {
@@ -222,8 +222,9 @@ describe('ScenarioSetup · scenario details modal', () => {
     clickRow();
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Bakery Visit' }));
+    expect(await screen.findAllByRole('dialog', { name: 'Delete scenario' })).toHaveLength(1);
+    await confirmScenarioDelete();
     await waitFor(() => expect(scenarioService.deleteScenario).toHaveBeenCalled());
-    expect(confirmDelete).toHaveBeenCalledTimes(1);
   });
 
   it('closes the modal on Escape and returns focus to the row', async () => {
@@ -246,6 +247,7 @@ describe('ScenarioSetup · scenario details modal', () => {
     clickRow();
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Bakery Visit' }));
+    await confirmScenarioDelete();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByText(/saved scenarios/i).closest('button'))
@@ -259,6 +261,7 @@ describe('ScenarioSetup · scenario details modal', () => {
     clickRow();
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Bakery Visit' }));
+    await confirmScenarioDelete();
     await waitFor(() => expect(window.alert).toHaveBeenCalled());
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(document.activeElement).not.toBe(screen.getByText(/saved scenarios/i).closest('button'));
@@ -285,6 +288,7 @@ describe('ScenarioSetup · scenario details modal', () => {
     clickRow();
     const dialogA = await screen.findByRole('dialog');
     fireEvent.click(within(dialogA).getByRole('button', { name: 'Delete Bakery Visit' }));
+    await confirmScenarioDelete();
     fireEvent.click(within(dialogA).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     fireEvent.click(screen.getByText('Hotel Check-in'));
