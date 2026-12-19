@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Scenario } from '../types';
 import { useModalPresence } from '../hooks/useModalPresence';
-import { confirmDelete } from '../utils/confirmDelete';
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 
 interface ScenarioDetailsSheetProps {
   open: boolean;
@@ -21,6 +21,7 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
   onUseAsTemplate,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const visible = open && scenario !== null;
   const { mounted, overlayProps } = useModalPresence(visible);
   // Keep last scenario while exiting — parent clears it as soon as open becomes false.
@@ -38,6 +39,10 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
   useEffect(() => {
     if (mounted && visible) dialogRef.current?.focus();
   }, [mounted, visible]);
+
+  useEffect(() => {
+    if (!visible) setConfirmOpen(false);
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -74,8 +79,7 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
   const steps = displayScenario.steps ?? [];
 
   const handleDelete = () => {
-    if (!confirmDelete(`Delete "${displayScenario.name}"? This cannot be undone.`)) return;
-    onDelete(displayScenario);
+    setConfirmOpen(true);
   };
 
   return (
@@ -196,6 +200,15 @@ export const ScenarioDetailsSheet: React.FC<ScenarioDetailsSheetProps> = ({
           </div>
         </div>
       </div>
+      <ConfirmDeleteDialog
+        open={confirmOpen}
+        message={`Delete "${displayScenario.name}"? This cannot be undone.`}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          onDelete(displayScenario);
+        }}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   );
 };
