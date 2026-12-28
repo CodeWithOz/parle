@@ -1,3 +1,4 @@
+import { describeSpeechError } from '../utils/describeSpeechError';
 import { pcmToWav, base64ToBytes } from './audioUtils';
 import { VoiceResponse, Scenario, Message } from '../types';
 import { addToHistory, getConversationHistory } from './conversationHistory';
@@ -425,10 +426,11 @@ export const sendVoiceMessage = async (
             ...mergedCharacterResponses[idx],
             audioUrl: '',
             audioGenerationFailed: true,
+            audioErrorDetail: describeSpeechError(result.reason),
             voiceName: character?.voiceName || '',
           };
         }
-        return { ...result.value, audioGenerationFailed: false };
+        return { ...result.value, audioGenerationFailed: false, audioErrorDetail: undefined };
       });
 
       const combinedModelText = mergedCharacterResponses.map((cr) => `${cr.french} ${cr.english}`).join(' ');
@@ -454,6 +456,7 @@ export const sendVoiceMessage = async (
           characterName: ca.characterName,
           voiceName: ca.voiceName,
           audioGenerationFailed: ca.audioGenerationFailed,
+          audioErrorDetail: ca.audioErrorDetail,
           frenchText: ca.french,
         })),
         ...(currentStepIndex !== undefined ? { currentStepIndex } : {}),
@@ -493,11 +496,13 @@ export const sendVoiceMessage = async (
       syncedMessageCount += 2;
 
       let audioUrl = '';
+      let audioErrorDetail: string | undefined;
       try {
         audioUrl = await generateCharacterSpeech(validated.french, voiceName, signal);
       } catch (ttsError) {
         if (isAbortLikeError(ttsError)) throw ttsError;
         console.error('TTS generation failed for single-character response:', ttsError);
+        audioErrorDetail = describeSpeechError(ttsError);
       }
 
       if (signal?.aborted) {
@@ -513,6 +518,7 @@ export const sendVoiceMessage = async (
         hint: validated.hint,
         voiceName,
         audioGenerationFailed: !audioUrl,
+        audioErrorDetail,
         ...(isRepeat !== undefined ? { isRepeat } : {}),
         ...(conceptLabels !== undefined ? { conceptLabels } : {}),
         ...(currentStepIndex !== undefined ? { currentStepIndex } : {}),
@@ -521,6 +527,7 @@ export const sendVoiceMessage = async (
           characterName: activeScenario?.characters?.[0]?.name || '',
           voiceName,
           audioGenerationFailed: !audioUrl,
+          audioErrorDetail,
           frenchText: validated.french,
         }],
       };
@@ -542,11 +549,13 @@ export const sendVoiceMessage = async (
     syncedMessageCount += 2;
 
     let audioUrl = '';
+    let audioErrorDetail: string | undefined;
     try {
       audioUrl = await generateCharacterSpeech(validated.french, voiceName, signal);
     } catch (ttsError) {
       if (isAbortLikeError(ttsError)) throw ttsError;
       console.error('TTS generation failed for free-conversation response:', ttsError);
+      audioErrorDetail = describeSpeechError(ttsError);
     }
 
     if (signal?.aborted) {
@@ -562,11 +571,13 @@ export const sendVoiceMessage = async (
       hint: undefined,
       voiceName,
       audioGenerationFailed: !audioUrl,
+      audioErrorDetail,
       characters: [{
         characterId: '',
         characterName: '',
         voiceName,
         audioGenerationFailed: !audioUrl,
+        audioErrorDetail,
         frenchText: validated.french,
       }],
     };

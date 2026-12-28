@@ -53,6 +53,9 @@ Users are rate-limited by TTS request count, not by conversation history size. B
 - Conversation context is preserved for subsequent messages
 - Failed TTS doesn't break the conversation flow
 
+### Diagnosing TTS Failures
+`handleTts` logs each failure as one JSON line (`event: "tts_failed"`) to Workers Logs and returns the same cause as `detail: { ref, status, reason }`. `describeSpeechError()` turns it into `audioErrorDetail`, shown under "Audio unavailable", so a phone screenshot carries the `ref` to search for in the logs. API keys and the spoken text are redacted by `worker/ttsFailure.ts`; keep it that way. A provider timeout must not use the message "request was aborted": `isAbortLikeError` would treat it as a user cancel.
+
 ### Related Files
 - `services/geminiService.ts` - Lines ~590-640 (single-character and free-conversation paths)
 - `types.ts` - Line 29 (`audioGenerationFailed?: boolean` field)

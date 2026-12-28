@@ -141,21 +141,26 @@ const MessageItem: React.FC<MessageItemProps> = ({
             {modelAudioUrl ? (
               <div ref={audioHostRef} />
             ) : message.audioGenerationFailed ? (
-              <div className="mt-3 flex items-center gap-2 text-xs">
-                <span className="text-parle-red-500">⚠️ Audio unavailable</span>
-                {onRetryAudio && (
-                  <button
-                    onClick={() => onRetryAudio(message.timestamp)}
-                    disabled={isRetrying}
-                    className={`px-2 py-1 rounded text-parle-navy-700 transition-colors flex items-center gap-1 ${
-                      isRetrying
-                        ? 'bg-parle-navy-50 cursor-not-allowed opacity-60'
-                        : 'bg-parle-navy-100 hover:bg-parle-navy-200'
-                    }`}
-                  >
-                    <span>{isRetrying ? '⏳' : '🔄'}</span>
-                    <span>{isRetrying ? 'Retrying...' : 'Retry'}</span>
-                  </button>
+              <div className="mt-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-parle-red-500">⚠️ Audio unavailable</span>
+                  {onRetryAudio && (
+                    <button
+                      onClick={() => onRetryAudio(message.timestamp)}
+                      disabled={isRetrying}
+                      className={`px-2 py-1 rounded text-parle-navy-700 transition-colors flex items-center gap-1 ${
+                        isRetrying
+                          ? 'bg-parle-navy-50 cursor-not-allowed opacity-60'
+                          : 'bg-parle-navy-100 hover:bg-parle-navy-200'
+                      }`}
+                    >
+                      <span>{isRetrying ? '⏳' : '🔄'}</span>
+                      <span>{isRetrying ? 'Retrying...' : 'Retry'}</span>
+                    </button>
+                  )}
+                </div>
+                {message.audioErrorDetail && (
+                  <p className="mt-1 text-parle-navy-500 break-words select-text">{message.audioErrorDetail}</p>
                 )}
               </div>
             ) : null}

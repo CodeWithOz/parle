@@ -21,13 +21,17 @@ export function json(
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+/** Diagnostic info for the user's own provider error; never includes keys or spoken text. */
+export type ErrorDetail = { ref: string; status?: number; reason: string };
+
 export function errorJson(
   error: BffErrorCode,
   status: number,
   message?: string,
-  extraHeaders?: HeadersInit
+  extraHeaders?: HeadersInit,
+  detail?: ErrorDetail
 ): Response {
-  return json(message ? { error, message } : { error }, status, extraHeaders);
+  return json({ error, message, detail }, status, extraHeaders);
 }
 
 export function isJsonContentType(request: Request): boolean {

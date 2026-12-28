@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppState, Message, ScenarioMode, Scenario, AudioData, Character, TefAdMode, TefQuestioningMode, TefReview, TefSavedAd, TefTopicSuggestion, ScenarioStandardizationReview } from './types';
 import { useAudio } from './hooks/useAudio';
+import { describeSpeechError } from './utils/describeSpeechError';
 import { unlockAudioPlayback } from './utils/unlockedAudioPool';
 import { useDocumentHead } from './hooks/useDocumentHead';
 import { useConversationTimer } from './hooks/useConversationTimer';
@@ -1043,6 +1044,7 @@ const App: React.FC = () => {
             voiceName: char.voiceName,
             hint: idx === characters.length - 1 ? response.hint : undefined,
             audioGenerationFailed: char.audioGenerationFailed || false,
+            audioErrorDetail: char.audioErrorDetail,
             frenchText: char.frenchText // Store French text for TTS retry
           }));
 
@@ -1068,7 +1070,7 @@ const App: React.FC = () => {
         }
       } else {
         // Single-character response (original behavior)
-        const { audioUrl, userText, modelText, hint, voiceName, audioGenerationFailed, characters } = response;
+        const { audioUrl, userText, modelText, hint, voiceName, audioGenerationFailed, audioErrorDetail, characters } = response;
 
         if (isRegenerate) {
           const turn = findLastAssistantTurn(messagesRef.current);
@@ -1135,6 +1137,7 @@ const App: React.FC = () => {
               hint,
               voiceName,
               audioGenerationFailed,
+              audioErrorDetail,
               frenchText: characters?.[0]?.frenchText // Store French text for TTS retry
             },
           ]);
@@ -1347,12 +1350,14 @@ const App: React.FC = () => {
       // Update message with new audio
       setMessages(prev => prev.map(m =>
         m.timestamp === messageTimestamp
-          ? { ...m, audioUrl, audioGenerationFailed: false }
+          ? { ...m, audioUrl, audioGenerationFailed: false, audioErrorDetail: undefined }
           : m
       ));
     } catch (err) {
       console.error('Audio generation retry failed:', err);
-      // Could show a toast notification here
+      setMessages(prev => prev.map(m =>
+        m.timestamp === messageTimestamp ? { ...m, audioErrorDetail: describeSpeechError(err) } : m
+      ));
     } finally {
       // Remove this message from the retrying set
       setRetryingMessageTimestamps(prev => {
