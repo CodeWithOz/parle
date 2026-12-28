@@ -112,6 +112,24 @@ The system prompt explicitly instructs the LLM to avoid creating successive mess
 
 ---
 
+## iOS Auto-Play: Pooled, Pre-Unlocked `<audio>` Elements
+
+**Location:** `utils/unlockedAudioPool.ts`, `components/ConversationHistory.tsx`, `App.tsx`
+
+### Pattern
+iOS grants audible playback **per element**: script may only play an `<audio>` element on which `play()` already ran inside a user gesture. The reply arrives seconds after the tap, so a freshly rendered `<audio>` is refused. Therefore:
+
+1. `unlockAudioPlayback()` runs synchronously (before any `await`) in the tap handlers that lead to a reply: orb, Retry, Regenerate, and audio retry. It fills a small pool with elements unlocked by a silent, **unmuted** clip.
+2. `MessageItem` claims an element from that pool and appends it to a host `<div>`, instead of rendering `<audio>` in JSX.
+3. Auto-play calls `play()` immediately, without waiting for `canplay`/`loadeddata`, which iOS may not fire before `play()`.
+
+Do **not** replace the host `<div>` with a JSX `<audio>`, mute the silent clip, or unlock a single throwaway element or `AudioContext`: each breaks auto-play on iOS while still working on desktop. Any new action that leads to auto-played speech must call `unlockAudioPlayback()` first in its click handler.
+
+### Testing
+Chromium with `--autoplay-policy=user-gesture-required` enforces a similar per-element rule. `__tests__/iosAutoplay.test.tsx` simulates it in jsdom.
+
+---
+
 ## Voice Name Case Sensitivity
 
 **Location:** `services/voiceService.ts` - Voice assignment functions
@@ -939,4 +957,5 @@ Close the session when done: `pw close` (optionally `pw delete-data`).
 - 2026-09-18: Documented TEF sample ad gallery (static `public/tef-samples/` files routed through `processFile`; sample URLs deliberately not sent to Gemini)
 - 2026-09-22: Migrated Worker Gemini calls from `generateContent` / `chats.create` to the Interactions API (`interactions.create`); chat uses `previous_interaction_id` with audio-history fallback
 - 2026-09-28: TEF post-exercise reviews use `gemini-3.1-flash-lite` (`GEMINI_TEF_REVIEW_MODEL`); chat remains `gemini-2.5-flash-lite` because 2.5 lite ignores Interactions structured outputs for the review schema
+- 2026-12-28: Documented pooled, pre-unlocked `<audio>` elements for iOS auto-play
 - See git history for detailed implementation timeline
