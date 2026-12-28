@@ -61,10 +61,11 @@ Respond ONLY with valid JSON in this format:
   "roleSummary": "..."
 }`;
 
-export function ttsSystemPrompt(text: string): string {
-  const sanitizedText = text.replace(/<\/text>/g, '<\\/text>');
-  return `You are to read out the following text in a friendly, encouraging tone. When speaking French, use a natural French accent. You MUST output ONLY AUDIO, not TEXT. Again, ONLY AUDIO, not TEXT. Here's the text enclosed in <text> tags: <text>${sanitizedText}</text>`;
-}
+/**
+ * Delivery style for speech. Gemini 3.8 TTS reads its input text verbatim, so instructions must be
+ * sent as `speech_metadata`, never mixed into the text.
+ */
+export const TTS_STYLE = 'Friendly and encouraging, with a natural French accent when speaking French';
 
 export function getScenarioSteps(scenario: Scenario | null | undefined): ScenarioStep[] {
   return scenario?.steps ?? [];

@@ -44,6 +44,12 @@ export function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** Gemini TTS returns a complete WAV file (3.8) or headerless PCM (older models, streaming). */
+export function speechToWav(audio: Uint8Array): Blob {
+  const isWav = String.fromCharCode(...audio.subarray(0, 4)) === 'RIFF';
+  return isWav ? new Blob([audio as BlobPart], { type: 'audio/wav' }) : pcmToWav(audio);
+}
+
 /**
  * Converts raw PCM data to WAV format
  */

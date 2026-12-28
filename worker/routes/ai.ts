@@ -24,7 +24,7 @@ import {
   TRANSCRIBE_AND_CLEANUP_PROMPT,
   TRANSCRIBE_EXACT_PROMPT,
   generateScenarioSystemInstruction,
-  ttsSystemPrompt,
+  TTS_STYLE,
 } from '../../shared/prompts';
 import { isAbortLikeError } from '../../utils/isAbortLikeError';
 import { GEMINI_CHAT_MODEL, GEMINI_TEF_REVIEW_MODEL, GEMINI_TTS_MODEL, OPENAI_PLAN_MODEL, UPSTREAM_TIMEOUT_MS } from '../constants';
@@ -461,12 +461,15 @@ export async function handleTts(request: Request, env: Env): Promise<Response> {
       session.geminiKey,
       {
         model: GEMINI_TTS_MODEL,
-        input: [{ type: 'text', text: ttsSystemPrompt(text) }],
+        input: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style: TTS_STYLE }] }],
         store: false,
         responseFormat: audioResponseFormat,
         speechVoice: voice,
       },
-      signal
+      signal,
+      // On a 429/5xx the SDK sleeps for Retry-After, even past our signal, which hides the real error
+      // behind a timeout. Fail fast instead: the bubble has a Retry button.
+      { maxRetries: 0 }
     );
     if (!interaction.outputAudioBase64) {
       const message = 'No audio data received from TTS model';

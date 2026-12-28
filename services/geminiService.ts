@@ -1,5 +1,5 @@
 import { describeSpeechError } from '../utils/describeSpeechError';
-import { pcmToWav, base64ToBytes } from './audioUtils';
+import { speechToWav, base64ToBytes } from './audioUtils';
 import { VoiceResponse, Scenario, Message } from '../types';
 import { addToHistory, getConversationHistory } from './conversationHistory';
 import {
@@ -14,8 +14,6 @@ import { fetchAudioAsInlineData } from '../utils/fetchAudioAsInlineData';
 import { isAbortLikeError } from '../utils/isAbortLikeError';
 import { bffFetch, BffError } from './bffClient';
 
-const DEFAULT_PCM_SAMPLE_RATE = 24000;
-const DEFAULT_PCM_CHANNELS = 1;
 
 /** Wall-clock maximum (ms) for transcribe + chat + TTS in `sendVoiceMessage`. */
 export const PIPELINE_MAX_MS = 90_000;
@@ -256,8 +254,7 @@ export const generateCharacterSpeech = async (
   if (!result.audioBase64) {
     throw new Error(`No audio data received from TTS model for character with voice ${voiceName}.`);
   }
-  const audioBytes = base64ToBytes(result.audioBase64);
-  const audioBlob = pcmToWav(audioBytes, DEFAULT_PCM_SAMPLE_RATE, DEFAULT_PCM_CHANNELS);
+  const audioBlob = speechToWav(base64ToBytes(result.audioBase64));
   return URL.createObjectURL(audioBlob);
 };
 

@@ -11,6 +11,7 @@ vi.mock('@google/genai', () => ({
 import { COOKIE_NAME } from '../worker/constants';
 import { handleTts } from '../worker/routes/ai';
 import { handleCreateSession } from '../worker/routes/session';
+import { speechToWav } from '../services/audioUtils';
 import { generateCharacterSpeech } from '../services/geminiService';
 import { isAbortLikeError } from '../utils/isAbortLikeError';
 import { describeSpeechError } from '../utils/describeSpeechError';
@@ -60,6 +61,25 @@ describe('speech failure diagnostics', () => {
     expect(JSON.parse(line)).toMatchObject({ event: 'tts_failed', ref: body.detail.ref, status: 404, voice: 'aoede' });
     expect(line).not.toContain(KEY);
     expect(line).not.toContain('Marie');
+  });
+
+  it('sends the text verbatim, the style as metadata, and does not let the SDK retry', async () => {
+    create.mockResolvedValue({ id: 'x', output_audio: { data: 'UklGRg==', mime_type: 'audio/wav' } });
+    expect((await speak()).status).toBe(200);
+    const [params, options] = create.mock.calls[0];
+    expect(params.input).toEqual([{
+      type: 'text',
+      text: 'Bonjour Marie',
+      annotations: [{ type: 'speech_metadata', style: expect.any(String) }],
+    }]);
+    expect(options.maxRetries).toBe(0);
+  });
+
+  it('keeps a WAV reply as is and adds a header to raw PCM', () => {
+    const wav = new Uint8Array(60);
+    wav.set([...'RIFF'].map((c) => c.charCodeAt(0)));
+    expect(speechToWav(wav).size).toBe(60);
+    expect(speechToWav(new Uint8Array(60)).size).toBe(104);
   });
 
   it('reports a response that contains no audio', async () => {

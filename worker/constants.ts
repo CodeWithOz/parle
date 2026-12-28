@@ -4,7 +4,7 @@ export const COOKIE_PATH = '/';
 
 export const GEMINI_CHAT_MODEL = 'gemini-2.5-flash-lite';
 export const GEMINI_TEF_REVIEW_MODEL = 'gemini-3.1-flash-lite';
-export const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+export const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 export const OPENAI_PLAN_MODEL = 'gpt-5-nano';
 
 export const UPSTREAM_TIMEOUT_MS = 30_000;
