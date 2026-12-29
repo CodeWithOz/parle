@@ -9,6 +9,7 @@ vi.mock('@google/genai', () => ({
 }));
 
 import { COOKIE_NAME } from '../worker/constants';
+import { redactProviderText } from '../worker/ttsFailure';
 import { handleTts } from '../worker/routes/ai';
 import { handleCreateSession } from '../worker/routes/session';
 import { speechToWav } from '../services/audioUtils';
@@ -61,6 +62,23 @@ describe('speech failure diagnostics', () => {
     expect(JSON.parse(line)).toMatchObject({ event: 'tts_failed', ref: body.detail.ref, status: 404, voice: 'aoede' });
     expect(line).not.toContain(KEY);
     expect(line).not.toContain('Marie');
+  });
+
+  it.each([
+    ['escaped in JSON', (t: string) => JSON.stringify({ error: { message: `bad input: ${t}` } })],
+    ['escaped twice', (t: string) => JSON.stringify(JSON.stringify({ message: t }))],
+    ['truncated', (t: string) => `bad input: ${t.slice(0, 30)}...`],
+    ['ASCII-escaped', (t: string) => JSON.stringify(t).replace(/é/g, '\\u00e9')],
+  ])('redacts spoken text that is %s', (_name, echo) => {
+    const text = 'Il a dit "bonjour" à Marie.\nPuis il est allé au marché.';
+    const redacted = redactProviderText(echo(text), KEY, text);
+    expect(redacted).toContain('[redacted]');
+    expect(redacted).not.toMatch(/dit|bonjour|Marie|Puis|march/);
+  });
+
+  it('leaves an unrelated provider message readable', () => {
+    const message = 'You exceeded your current quota, please check your plan.';
+    expect(redactProviderText(message, KEY, 'Oui, bien sûr !')).toBe(message);
   });
 
   it('sends the text verbatim, the style as metadata, and does not let the SDK retry', async () => {

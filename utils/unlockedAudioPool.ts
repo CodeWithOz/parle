@@ -75,5 +75,8 @@ export function releaseAudioElement(audio: HTMLAudioElement): void {
   audio.remove();
   audio.removeAttribute('src');
   audio.load(); // drop the loaded media
+  // The user may have changed these with the native controls; the next bubble must be audible.
+  audio.muted = false;
+  audio.volume = 1;
   if (unlockedElements.has(audio) && pool.length < AUDIO_POOL_SIZE) pool.push(audio);
 }

@@ -3,11 +3,36 @@ import type { ErrorDetail } from './http';
 const MAX_LOG_LENGTH = 1000;
 const MAX_CLIENT_LENGTH = 300;
 
-/** Removes API keys and the text being spoken, both of which a provider error could echo. */
+/** Shortest excerpt of a secret that is redacted; shorter secrets must match whole. */
+const MIN_EXCERPT_LENGTH = 12;
+
+/** The ways a secret can appear in an error: as is, or escaped inside (nested) JSON. */
+function writtenForms(secret: string): string[] {
+  const escape = (text: string) => JSON.stringify(text).slice(1, -1);
+  const escapeNonAscii = (text: string) =>
+    text.replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  const once = escape(secret);
+  return [...new Set([secret, once, escape(once), escapeNonAscii(once)])];
+}
+
+/**
+ * Removes API keys and the text being spoken, both of which a provider error could echo, including
+ * escaped or truncated echoes.
+ */
 export function redactProviderText(text: string, apiKey: string, spokenText: string): string {
-  let redacted = text;
-  for (const secret of [apiKey, spokenText]) {
-    if (secret) redacted = redacted.split(secret).join('[redacted]');
+  const forms = [apiKey, spokenText.trim()].filter(Boolean).flatMap(writtenForms);
+  let redacted = '';
+  let i = 0;
+  while (i < text.length) {
+    let longest = 0;
+    for (const form of forms) {
+      let length = Math.min(MIN_EXCERPT_LENGTH, form.length);
+      if (i + length > text.length || !form.includes(text.slice(i, i + length))) continue;
+      while (i + length < text.length && form.includes(text.slice(i, i + length + 1))) length++;
+      longest = Math.max(longest, length);
+    }
+    redacted += longest ? '[redacted]' : text[i];
+    i += longest || 1;
   }
   return redacted.replace(/AIza[\w-]+/g, '[redacted]');
 }

@@ -111,6 +111,21 @@ describe('auto-play under the iOS per-element policy', () => {
     expect(container.querySelector('audio')!.controls).toBe(true);
   });
 
+  it('does not pass a muted bubble on to a later reply', async () => {
+    const { ui, tap } = await setup();
+    tap();
+    const { rerender, container } = render(ui([reply(1)], 1));
+    const first = container.querySelector('audio')!;
+    first.muted = true;
+    first.volume = 0.1;
+    rerender(ui([], null)); // Clear
+    rerender(ui([reply(2)], 2));
+    const next = container.querySelector('audio')!;
+    expect(next).toBe(first); // reused
+    expect(next.muted).toBe(false);
+    expect(next.volume).toBe(1);
+  });
+
   it('drops elements the browser refused to unlock so the next tap retries', async () => {
     const { pool, ui, tap } = await setup();
     pool.unlockAudioPlayback(); // outside a gesture
