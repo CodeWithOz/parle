@@ -69,7 +69,7 @@ describe('toInteractionsCreateParams', () => {
 
   it('leaves TTS audio response_format as a single object', () => {
     const body = toInteractionsCreateParams({
-      model: 'gemini-2.5-flash-preview-tts',
+      model: 'gemini-3.8-flash-lite-tts',
       input: [{ type: 'text', text: 'Bonjour' }],
       responseFormat: audioResponseFormat,
       speechVoice: 'kore',

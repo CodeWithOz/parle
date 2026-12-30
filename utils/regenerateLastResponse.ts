@@ -148,10 +148,11 @@ export function replaceLastAssistantTurnMessages(
       voiceName: char.voiceName,
       hint: idx === characters.length - 1 ? response.hint : undefined,
       audioGenerationFailed: char.audioGenerationFailed || false,
+      audioErrorDetail: char.audioErrorDetail,
       frenchText: char.frenchText,
     }));
   } else {
-    const { audioUrl, modelText, hint, voiceName, audioGenerationFailed, characters } = response;
+    const { audioUrl, modelText, hint, voiceName, audioGenerationFailed, audioErrorDetail, characters } = response;
     modelMessages = [
       {
         role: 'model',
@@ -161,6 +162,7 @@ export function replaceLastAssistantTurnMessages(
         hint,
         voiceName,
         audioGenerationFailed: audioGenerationFailed || false,
+        audioErrorDetail,
         frenchText: characters?.[0]?.frenchText,
         characterId: characters?.[0]?.characterId || undefined,
         characterName: characters?.[0]?.characterName || undefined,

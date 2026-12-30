@@ -13,15 +13,20 @@ export type BffErrorCode =
   | 'MISSING_PROVIDER_KEY'
   | 'INTERACTION_NOT_FOUND';
 
+/** Diagnostic info the Worker attaches to some failures. */
+export type BffErrorDetail = { ref?: string; status?: number; reason?: string };
+
 export class BffError extends Error {
   readonly code: BffErrorCode;
   readonly httpStatus: number;
+  readonly detail?: BffErrorDetail;
 
-  constructor(code: BffErrorCode, httpStatus: number, message?: string) {
+  constructor(code: BffErrorCode, httpStatus: number, message?: string, detail?: BffErrorDetail) {
     super(message || code);
     this.name = 'BffError';
     this.code = code;
     this.httpStatus = httpStatus;
+    this.detail = detail;
   }
 }
 
@@ -71,9 +76,9 @@ export async function bffFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 
   if (!response.ok) {
-    const body = parsed as { error?: string; message?: string } | null;
+    const body = parsed as { error?: string; message?: string; detail?: BffErrorDetail } | null;
     const code = body?.error && isBffErrorCode(body.error) ? body.error : 'UPSTREAM_ERROR';
-    throw new BffError(code, response.status, body?.message);
+    throw new BffError(code, response.status, body?.message, body?.detail);
   }
 
   return parsed as T;

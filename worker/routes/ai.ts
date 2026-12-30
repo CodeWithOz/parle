@@ -24,12 +24,14 @@ import {
   TRANSCRIBE_AND_CLEANUP_PROMPT,
   TRANSCRIBE_EXACT_PROMPT,
   generateScenarioSystemInstruction,
-  ttsSystemPrompt,
+  TTS_STYLE,
 } from '../../shared/prompts';
 import { isAbortLikeError } from '../../utils/isAbortLikeError';
 import { GEMINI_CHAT_MODEL, GEMINI_TEF_REVIEW_MODEL, GEMINI_TTS_MODEL, OPENAI_PLAN_MODEL, UPSTREAM_TIMEOUT_MS } from '../constants';
 import { isAllowedOrigin } from '../csrf';
 import { errorJson, isJsonContentType, json, type BffErrorCode } from '../http';
+import type { ErrorDetail } from '../http';
+import { reportTtsFailure } from '../ttsFailure';
 import {
   isRolePlayScenario,
   passthroughSpan,
@@ -171,9 +173,9 @@ function sessionError(
   return errorJson('MISSING_PROVIDER_KEY', 401, 'This action needs a configured API key.', cookieHeaders(setCookie));
 }
 
-function mapCaught(err: unknown): Response {
+function mapCaught(err: unknown, detail?: ErrorDetail): Response {
   if (isAbortLikeError(err)) {
-    return errorJson('UPSTREAM_ERROR', 504, 'The AI request was aborted.');
+    return errorJson('UPSTREAM_ERROR', 504, 'The AI request was aborted.', undefined, detail);
   }
   if (typeof err === 'object' && err !== null && 'code' in err) {
     const mapped = err as { code: string; httpStatus?: number; message?: string };
@@ -181,18 +183,20 @@ function mapCaught(err: unknown): Response {
       return errorJson(
         mapped.code,
         mapped.httpStatus ?? (mapped.code === 'UPSTREAM_AUTH_FAILED' ? 401 : 502),
-        mapped.message
+        mapped.message,
+        undefined,
+        detail
       );
     }
   }
   try {
     const mapped = classifyProviderError(err);
-    return errorJson(mapped.code, mapped.httpStatus, mapped.message);
+    return errorJson(mapped.code, mapped.httpStatus, mapped.message, undefined, detail);
   } catch (abortErr) {
     if (isAbortLikeError(abortErr)) {
-      return errorJson('UPSTREAM_ERROR', 504, 'The AI request was aborted.');
+      return errorJson('UPSTREAM_ERROR', 504, 'The AI request was aborted.', undefined, detail);
     }
-    return errorJson('INTERNAL_ERROR', 500);
+    return errorJson('INTERNAL_ERROR', 500, undefined, undefined, detail);
   }
 }
 
@@ -438,20 +442,39 @@ export async function handleTts(request: Request, env: Env): Promise<Response> {
     return errorJson('VALIDATION_ERROR', 400, 'text and voiceName are required');
   }
 
+  const voice = voiceName.toLowerCase();
+  const signal = abortSignal(request);
+  const startedAt = Date.now();
+  const reportFailure = (err: unknown) =>
+    reportTtsFailure({
+      err,
+      timedOut: signal.aborted && !request.signal?.aborted,
+      startedAt,
+      model: GEMINI_TTS_MODEL,
+      voice,
+      apiKey: session.geminiKey,
+      spokenText: text,
+    });
+
   try {
     const interaction = await geminiCreateInteraction(
       session.geminiKey,
       {
         model: GEMINI_TTS_MODEL,
-        input: [{ type: 'text', text: ttsSystemPrompt(text) }],
+        input: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style: TTS_STYLE }] }],
         store: false,
         responseFormat: audioResponseFormat,
-        speechVoice: voiceName.toLowerCase(),
+        speechVoice: voice,
       },
-      abortSignal(request)
+      signal,
+      // On a 429/5xx the SDK sleeps for Retry-After, even past our signal, which hides the real error
+      // behind a timeout. Fail fast instead: the bubble has a Retry button.
+      { maxRetries: 0 }
     );
     if (!interaction.outputAudioBase64) {
-      return errorJson('UPSTREAM_ERROR', 502, 'No audio data received from TTS model');
+      const message = 'No audio data received from TTS model';
+      const detail = reportFailure(new Error(message));
+      return errorJson('UPSTREAM_ERROR', 502, message, undefined, detail);
     }
     const setCookie = await slidingSessionCookie(session.payload, env, session.setCookie);
     return json(
@@ -460,7 +483,14 @@ export async function handleTts(request: Request, env: Env): Promise<Response> {
       cookieHeaders(setCookie)
     );
   } catch (err) {
-    return mapCaught(err);
+    // The client gave up (cancel, exit, turn deadline): not a failure worth reporting.
+    if (request.signal?.aborted) return mapCaught(err);
+    const detail = reportFailure(err);
+    if (signal.aborted) {
+      // Not mapCaught's "request was aborted": the app would take that for a user cancel.
+      return errorJson('UPSTREAM_ERROR', 504, 'Speech generation timed out.', undefined, detail);
+    }
+    return mapCaught(err, detail);
   }
 }
 

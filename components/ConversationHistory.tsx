@@ -1,5 +1,6 @@
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useCallback, useState } from 'react';
 import { Message } from '../types';
+import { claimAudioElement, releaseAudioElement } from '../utils/unlockedAudioPool';
 
 interface ConversationHistoryProps {
   messages: Message[];
@@ -46,67 +47,54 @@ const MessageItem: React.FC<MessageItemProps> = ({
   isRegenerating,
   regenerateDisabled,
 }) => {
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioHostRef = useRef<HTMLDivElement>(null);
   const [isUserAudioVisible, setIsUserAudioVisible] = useState(false);
+  const modelAudioUrl =
+    message.role === 'model' && typeof message.audioUrl === 'string' ? message.audioUrl : '';
 
-  // Update playback rate when speed changes
+  // Mount a pooled <audio> instead of rendering one: iOS only auto-plays the exact elements that
+  // were unlocked during a user gesture (see utils/unlockedAudioPool.ts).
+  useLayoutEffect(() => {
+    const host = audioHostRef.current;
+    if (!host || !modelAudioUrl) return;
+
+    const audio = claimAudioElement();
+    audio.controls = true;
+    audio.className = 'w-full mt-3';
+    audio.src = modelAudioUrl;
+    host.appendChild(audio);
+    audioRef.current = audio;
+    onAudioRef(audio, message.timestamp);
+
+    return () => {
+      audioRef.current = null;
+      onAudioRef(null, message.timestamp);
+      releaseAudioElement(audio);
+    };
+  }, [modelAudioUrl, onAudioRef, message.timestamp]);
+
+  // Update playback rate when speed changes. Loading media resets playbackRate to
+  // defaultPlaybackRate, so both are set.
   useEffect(() => {
     if (audioRef.current) {
+      audioRef.current.defaultPlaybackRate = playbackSpeed;
       audioRef.current.playbackRate = playbackSpeed;
     }
-  }, [playbackSpeed]);
+  }, [playbackSpeed, modelAudioUrl]);
 
-  // Register audio element ref
+  // Auto-play when this message should auto-play. play() is called right away rather than on
+  // canplay/loadeddata: iOS may not load any media data until play() is called.
   useEffect(() => {
-    onAudioRef(audioRef.current, message.timestamp);
-    // Cleanup: remove ref when component unmounts
-    return () => {
-      onAudioRef(null, message.timestamp);
-    };
-  }, [onAudioRef, message.timestamp]);
-
-  // Auto-play when this message should auto-play
-  useEffect(() => {
-    if (!autoPlay || !audioRef.current || message.role !== 'model' || !message.audioUrl) {
-      return;
-    }
-
     const audio = audioRef.current;
-    let canplayHandler: (() => void) | null = null;
-    let loadeddataHandler: (() => void) | null = null;
+    if (!autoPlay || !audio || !modelAudioUrl) return;
 
-    const playAudio = () => {
-      if (audio && audio.readyState >= 2) {
-        audio.play().catch(err => {
-          console.error("Error auto-playing audio:", err);
-        });
-      }
-    };
-
-    if (audio.readyState >= 2) {
-      playAudio();
-    } else {
-      canplayHandler = () => {
-        if (audio && autoPlay) {
-          playAudio();
-        }
-      };
-      loadeddataHandler = playAudio;
-
-      audio.addEventListener('canplay', canplayHandler, { once: true });
-      audio.addEventListener('loadeddata', loadeddataHandler, { once: true });
-    }
-
-    // Cleanup: remove event listeners
-    return () => {
-      if (audio && canplayHandler) {
-        audio.removeEventListener('canplay', canplayHandler);
-      }
-      if (audio && loadeddataHandler) {
-        audio.removeEventListener('loadeddata', loadeddataHandler);
-      }
-    };
-  }, [autoPlay, message.role, message.audioUrl]);
+    audio.play()?.catch(err => {
+      // Paused or replaced before playback started
+      if (err?.name === 'AbortError') return;
+      console.error("Error auto-playing audio:", err);
+    });
+  }, [autoPlay, modelAudioUrl]);
 
   // Add ended event listener to trigger next message
   useEffect(() => {
@@ -124,7 +112,7 @@ const MessageItem: React.FC<MessageItemProps> = ({
     return () => {
       audio.removeEventListener('ended', handleEnded);
     };
-  }, [onAudioEnded]);
+  }, [onAudioEnded, modelAudioUrl]);
 
   return (
     <div
@@ -150,29 +138,29 @@ const MessageItem: React.FC<MessageItemProps> = ({
         {/* Audio controls or retry button */}
         {message.role === 'model' && (
           <>
-            {message.audioUrl && typeof message.audioUrl === 'string' ? (
-              <audio
-                ref={audioRef}
-                src={message.audioUrl}
-                controls
-                className="w-full mt-3"
-              />
+            {modelAudioUrl ? (
+              <div ref={audioHostRef} />
             ) : message.audioGenerationFailed ? (
-              <div className="mt-3 flex items-center gap-2 text-xs">
-                <span className="text-parle-red-500">⚠️ Audio unavailable</span>
-                {onRetryAudio && (
-                  <button
-                    onClick={() => onRetryAudio(message.timestamp)}
-                    disabled={isRetrying}
-                    className={`px-2 py-1 rounded text-parle-navy-700 transition-colors flex items-center gap-1 ${
-                      isRetrying
-                        ? 'bg-parle-navy-50 cursor-not-allowed opacity-60'
-                        : 'bg-parle-navy-100 hover:bg-parle-navy-200'
-                    }`}
-                  >
-                    <span>{isRetrying ? '⏳' : '🔄'}</span>
-                    <span>{isRetrying ? 'Retrying...' : 'Retry'}</span>
-                  </button>
+              <div className="mt-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-parle-red-500">⚠️ Audio unavailable</span>
+                  {onRetryAudio && (
+                    <button
+                      onClick={() => onRetryAudio(message.timestamp)}
+                      disabled={isRetrying}
+                      className={`px-2 py-1 rounded text-parle-navy-700 transition-colors flex items-center gap-1 ${
+                        isRetrying
+                          ? 'bg-parle-navy-50 cursor-not-allowed opacity-60'
+                          : 'bg-parle-navy-100 hover:bg-parle-navy-200'
+                      }`}
+                    >
+                      <span>{isRetrying ? '⏳' : '🔄'}</span>
+                      <span>{isRetrying ? 'Retrying...' : 'Retry'}</span>
+                    </button>
+                  )}
+                </div>
+                {message.audioErrorDetail && (
+                  <p className="mt-1 text-parle-navy-500 break-words select-text">{message.audioErrorDetail}</p>
                 )}
               </div>
             ) : null}

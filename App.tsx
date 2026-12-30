@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppState, Message, ScenarioMode, Scenario, AudioData, Character, TefAdMode, TefQuestioningMode, TefReview, TefSavedAd, TefTopicSuggestion, ScenarioStandardizationReview } from './types';
 import { useAudio } from './hooks/useAudio';
+import { describeSpeechError } from './utils/describeSpeechError';
+import { unlockAudioPlayback } from './utils/unlockedAudioPool';
 import { useDocumentHead } from './hooks/useDocumentHead';
 import { useConversationTimer } from './hooks/useConversationTimer';
 import { initializeSession, sendVoiceMessage, resetSession, resetSessionWithUserAudioHistory, setScenario, transcribeAndCleanupAudio, generateCharacterSpeech, PIPELINE_MAX_MS } from './services/geminiService';
@@ -1042,6 +1044,7 @@ const App: React.FC = () => {
             voiceName: char.voiceName,
             hint: idx === characters.length - 1 ? response.hint : undefined,
             audioGenerationFailed: char.audioGenerationFailed || false,
+            audioErrorDetail: char.audioErrorDetail,
             frenchText: char.frenchText // Store French text for TTS retry
           }));
 
@@ -1067,7 +1070,7 @@ const App: React.FC = () => {
         }
       } else {
         // Single-character response (original behavior)
-        const { audioUrl, userText, modelText, hint, voiceName, audioGenerationFailed, characters } = response;
+        const { audioUrl, userText, modelText, hint, voiceName, audioGenerationFailed, audioErrorDetail, characters } = response;
 
         if (isRegenerate) {
           const turn = findLastAssistantTurn(messagesRef.current);
@@ -1134,6 +1137,7 @@ const App: React.FC = () => {
               hint,
               voiceName,
               audioGenerationFailed,
+              audioErrorDetail,
               frenchText: characters?.[0]?.frenchText // Store French text for TTS retry
             },
           ]);
@@ -1287,6 +1291,8 @@ const App: React.FC = () => {
    * Retry sending the last recorded chat audio
    */
   const handleRetryChatAudio = async () => {
+    // iOS: must run synchronously in the tap so the reply can auto-play later
+    unlockAudioPlayback();
     if (!lastChatAudio) {
       console.error("No audio to retry");
       return;
@@ -1301,6 +1307,8 @@ const App: React.FC = () => {
    * Sets PROCESSING so TEF timers pause like a normal reply turn.
    */
   const handleRegenerateLastResponse = async () => {
+    // iOS: must run synchronously in the tap so the reply can auto-play later
+    unlockAudioPlayback();
     if (!lastChatAudio) {
       console.error("No audio to regenerate from");
       return;
@@ -1319,6 +1327,8 @@ const App: React.FC = () => {
    * Retry generating audio for a specific message that failed
    */
   const handleRetryAudioGeneration = async (messageTimestamp: number) => {
+    // iOS: must run synchronously in the tap so the reply can auto-play later
+    unlockAudioPlayback();
     const message = messages.find(m => m.timestamp === messageTimestamp);
     if (!message || !message.audioGenerationFailed || !message.voiceName) {
       console.error("Cannot retry audio generation for this message", {
@@ -1340,12 +1350,14 @@ const App: React.FC = () => {
       // Update message with new audio
       setMessages(prev => prev.map(m =>
         m.timestamp === messageTimestamp
-          ? { ...m, audioUrl, audioGenerationFailed: false }
+          ? { ...m, audioUrl, audioGenerationFailed: false, audioErrorDetail: undefined }
           : m
       ));
     } catch (err) {
       console.error('Audio generation retry failed:', err);
-      // Could show a toast notification here
+      setMessages(prev => prev.map(m =>
+        m.timestamp === messageTimestamp ? { ...m, audioErrorDetail: describeSpeechError(err) } : m
+      ));
     } finally {
       // Remove this message from the retrying set
       setRetryingMessageTimestamps(prev => {
@@ -1368,6 +1380,8 @@ const App: React.FC = () => {
 
   // Orb click handler - toggle recording or abort processing
   const handleOrbClick = () => {
+    // iOS: must run synchronously in the tap so the reply can auto-play later
+    unlockAudioPlayback();
     if (appState === AppState.RECORDING) {
       handleStopRecording();
     } else if (appState === AppState.PROCESSING) {

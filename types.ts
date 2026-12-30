@@ -27,6 +27,7 @@ export interface Message {
   characterName?: string;
   voiceName?: string;
   audioGenerationFailed?: boolean;
+  audioErrorDetail?: string; // Why TTS failed, shown under "Audio unavailable"
   frenchText?: string;
   isRepeat?: boolean;
   conceptLabels?: string[];
@@ -41,12 +42,14 @@ export interface VoiceResponse {
   audioGenerationFailed?: boolean; // Track if TTS failed for single-character response
   isRepeat?: boolean; // TEF Questioning: true if the user asked a repeated question
   conceptLabels?: string[]; // TEF Questioning: topic labels for this response
+  audioErrorDetail?: string; // Why TTS failed for single-character response
   currentStepIndex?: number; // Scenario roadmap: 0-based index into scenario.steps the AI infers is current
   characters?: Array<{ // Character info for multi-character responses
     characterId: string;
     characterName: string;
     voiceName: string;
     audioGenerationFailed?: boolean; // Track if TTS failed for this character
+    audioErrorDetail?: string; // Why TTS failed for this character
     frenchText?: string; // French-only text for TTS retry
   }>;
 }

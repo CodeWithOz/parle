@@ -1,8 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
 import { GEMINI_CHAT_MODEL, GEMINI_TTS_MODEL, UPSTREAM_TIMEOUT_MS } from './constants';
 
+/** How a TTS model should deliver a text block, without being read aloud. */
+export type SpeechStyle = { type: 'speech_metadata'; style: string };
+
 export type InteractionContent =
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; annotations?: SpeechStyle[] }
   | { type: 'audio'; data: string; mime_type: string }
   | { type: 'image'; data: string; mime_type: string };
 
@@ -136,12 +139,13 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
 export async function geminiCreateInteraction(
   apiKey: string,
   params: GeminiInteractionParams,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { maxRetries?: number }
 ): Promise<GeminiInteractionResult> {
   const ai = createGeminiClient(apiKey);
   const interaction = await ai.interactions.create(
     toInteractionsCreateParams(params),
-    signal ? { signal } : undefined
+    signal || options ? { ...options, ...(signal && { signal }) } : undefined
   );
 
   const audio = extractOutputAudio(interaction);

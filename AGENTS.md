@@ -53,6 +53,9 @@ Users are rate-limited by TTS request count, not by conversation history size. B
 - Conversation context is preserved for subsequent messages
 - Failed TTS doesn't break the conversation flow
 
+### Diagnosing TTS Failures
+`handleTts` logs each failure as one JSON line (`event: "tts_failed"`) to Workers Logs and returns the same cause as `detail: { ref, status, reason }`. `describeSpeechError()` turns it into `audioErrorDetail`, shown under "Audio unavailable", so a phone screenshot carries the `ref` to search for in the logs. API keys and the spoken text are redacted by `worker/ttsFailure.ts`; keep it that way. A provider timeout must not use the message "request was aborted": `isAbortLikeError` would treat it as a user cancel.
+
 ### Related Files
 - `services/geminiService.ts` - Lines ~590-640 (single-character and free-conversation paths)
 - `types.ts` - Line 29 (`audioGenerationFailed?: boolean` field)
@@ -109,6 +112,24 @@ const mergedCharacterResponses = characterResponses.reduce((acc, current) => {
 
 ### LLM Instruction
 The system prompt explicitly instructs the LLM to avoid creating successive messages from the same character (see `scenarioService.ts` guideline #7), but the defensive merge code ensures it happens regardless of LLM compliance.
+
+---
+
+## iOS Auto-Play: Pooled, Pre-Unlocked `<audio>` Elements
+
+**Location:** `utils/unlockedAudioPool.ts`, `components/ConversationHistory.tsx`, `App.tsx`
+
+### Pattern
+iOS grants audible playback **per element**: script may only play an `<audio>` element on which `play()` already ran inside a user gesture. The reply arrives seconds after the tap, so a freshly rendered `<audio>` is refused. Therefore:
+
+1. `unlockAudioPlayback()` runs synchronously (before any `await`) in the tap handlers that lead to a reply: orb, Retry, Regenerate, and audio retry. It fills a small pool with elements unlocked by a silent, **unmuted** clip.
+2. `MessageItem` claims an element from that pool and appends it to a host `<div>`, instead of rendering `<audio>` in JSX.
+3. Auto-play calls `play()` immediately, without waiting for `canplay`/`loadeddata`, which iOS may not fire before `play()`.
+
+Do **not** replace the host `<div>` with a JSX `<audio>`, mute the silent clip, or unlock a single throwaway element or `AudioContext`: each breaks auto-play on iOS while still working on desktop. Any new action that leads to auto-played speech must call `unlockAudioPlayback()` first in its click handler.
+
+### Testing
+Chromium with `--autoplay-policy=user-gesture-required` enforces a similar per-element rule. `__tests__/iosAutoplay.test.tsx` simulates it in jsdom.
 
 ---
 
@@ -911,7 +932,7 @@ Close the session when done: `pw close` (optionally `pw delete-data`).
 - Approved UI reference mockups for Parle may be extracted under `.mockup-ref/` (gitignored; e.g. `TopicHistoryV2Demo.tsx`); treat as implementation reference only, not production dependencies.
 - API keys are stored in an HttpOnly cookie sealed by a Cloudflare Worker BFF (`worker/`); `/api/*` runs Worker-first. The cookie is per-browser, so the agent's Simple Browser and a user-opened tab do not share a session. Instantiate `@google/genai` per request in the Worker; do not bundle LangChain there—OpenAI planning uses fetch plus shared Zod.
 - Stateless chat and related AI routes validate model JSON fail-closed on the Worker with the shared Zod schemas in `shared/chatSchemas.ts`, even if the client omits the schema.
-- Worker Gemini calls use `@google/genai` `interactions.create` (not `generateContent`). Chat is `store: true` plus `previous_interaction_id`; one-shot routes (transcribe, TTS, image, reviews) use `store: false`. Chat/TTS stay on `gemini-2.5-flash-lite`; TEF post-exercise reviews (`handleTefReview`) use `GEMINI_TEF_REVIEW_MODEL` (`gemini-3.1-flash-lite`) in `worker/constants.ts` because 2.5-flash-lite ignores Interactions structured outputs for the review schema (markdown fences, wrapped/snake_case JSON). Send JSON `response_format` as an array; keep `parseJsonFromModelText` in `worker/gemini.ts` as a fallback for 2.5-flash-lite chat. 3.1 Flash-Lite returns unfenced root-schema JSON (`cefrLevel`, `wentWell`, etc.).
+- Worker Gemini calls use `@google/genai` `interactions.create` (not `generateContent`). Chat is `store: true` plus `previous_interaction_id`; one-shot routes (transcribe, TTS, image, reviews) use `store: false`. Chat stays on `gemini-2.5-flash-lite`; TTS uses `gemini-3.8-flash-lite-tts`, which reads its input verbatim (send style as a `speech_metadata` annotation, never in the text) and returns a complete WAV file; TTS sets `maxRetries: 0` because the SDK sleeps through `Retry-After` past the abort signal and turns a 429 into a timeout; TEF post-exercise reviews (`handleTefReview`) use `GEMINI_TEF_REVIEW_MODEL` (`gemini-3.1-flash-lite`) in `worker/constants.ts` because 2.5-flash-lite ignores Interactions structured outputs for the review schema (markdown fences, wrapped/snake_case JSON). Send JSON `response_format` as an array; keep `parseJsonFromModelText` in `worker/gemini.ts` as a fallback for 2.5-flash-lite chat. 3.1 Flash-Lite returns unfenced root-schema JSON (`cefrLevel`, `wentWell`, etc.).
 - `.wrangler/` is gitignored Miniflare local state; keep `wrangler.jsonc`, `worker/`, and `worker-configuration.d.ts` in git. Local full-stack is `npm run dev:full` (Vite :3000 + wrangler :8787).
 - Center-screen modals use `ModalPresence` / `useModalPresence` with `.modal-overlay` / `.modal-panel` CSS (`@starting-style` enter, `data-closing` exit). Leave Vaul/bottom-sheet drawers alone—they already animate.
 - `ImageLightbox` portals to `document.body`; do not nest it under `.modal-panel`, because `translate` on the panel creates a containing block that clips `position: fixed` to the panel instead of the viewport.
@@ -939,4 +960,5 @@ Close the session when done: `pw close` (optionally `pw delete-data`).
 - 2026-09-18: Documented TEF sample ad gallery (static `public/tef-samples/` files routed through `processFile`; sample URLs deliberately not sent to Gemini)
 - 2026-09-22: Migrated Worker Gemini calls from `generateContent` / `chats.create` to the Interactions API (`interactions.create`); chat uses `previous_interaction_id` with audio-history fallback
 - 2026-09-28: TEF post-exercise reviews use `gemini-3.1-flash-lite` (`GEMINI_TEF_REVIEW_MODEL`); chat remains `gemini-2.5-flash-lite` because 2.5 lite ignores Interactions structured outputs for the review schema
+- 2026-12-28: Documented pooled, pre-unlocked `<audio>` elements for iOS auto-play
 - See git history for detailed implementation timeline
